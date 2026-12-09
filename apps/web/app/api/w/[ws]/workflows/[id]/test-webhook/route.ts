@@ -19,7 +19,13 @@ export const POST = workspaceRoute<{ ws: string; id: string }>({ role: "EDITOR" 
     const kind = reg.get(n.type, n.typeVersion)?.trigger;
     if (kind === "webhook" || kind === "email" || kind === "form") {
       const h = await ensureWebhook(workspace.id, wf.id, n, true);
-      hooks.push({ nodeId: n.id, nodeName: n.name, method: h.method, url: `${process.env.WEBHOOK_BASE_URL || appUrl()}/api/webhooks/test/${h.path}` });
+      hooks.push({
+        nodeId: n.id,
+        nodeName: n.name,
+        kind,
+        method: h.method,
+        url: kind === "form" ? `${appUrl()}/form/test-${h.path}` : `${process.env.WEBHOOK_BASE_URL || appUrl()}/api/webhooks/test/${h.path}`,
+      });
     }
   }
   if (!hooks.length) throw new AppError("This workflow has no webhook, form or email trigger", 400, "no_webhook");
@@ -32,16 +38,18 @@ export const GET = workspaceRoute<{ ws: string; id: string }>({}, async ({ works
   const wf = await getWorkflow(workspace.id, params.id);
   const sub = createRedis();
   try {
-    const result = await new Promise<string | null>((resolve) => {
-      const t = setTimeout(() => resolve(null), 25_000);
+    const result = await new Promise<{ executionId: string | null; nodeId: string | null }>((resolve) => {
+      const none = { executionId: null, nodeId: null };
+      const t = setTimeout(() => resolve(none), 25_000);
       sub.on("message", (_c, msg) => {
         clearTimeout(t);
-        resolve(JSON.parse(msg).executionId ?? null); // { stopped: true } → null
+        const m = JSON.parse(msg); // { stopped: true } → no execution
+        resolve({ executionId: m.executionId ?? null, nodeId: m.nodeId ?? null });
       });
-      sub.subscribe(channels.testWebhook(wf.id)).catch(() => resolve(null));
+      sub.subscribe(channels.testWebhook(wf.id)).catch(() => resolve(none));
     });
     const listening = (await redis().exists(listenKey(wf.id))) === 1;
-    return { executionId: result, listening };
+    return { ...result, listening };
   } finally {
     sub.disconnect();
   }

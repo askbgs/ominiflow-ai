@@ -37,10 +37,10 @@ export default function PublicForm() {
               if (r.ok) setDone(d.message); else { setError(d.error); setFieldErrors(d.fields ?? {}); }
             }}>
               {form.fields.map((f) => (
-                <Field key={f.name} label={`${f.label}${f.required ? " *" : ""}`} error={fieldErrors[f.name]}>
-                  {f.type === "textarea" ? <Textarea required={f.required} value={values[f.name] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
-                  : f.type === "select" ? <NativeSelect required={f.required} value={values[f.name] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}><option value="">Select…</option>{f.options?.map((o) => <option key={o}>{o}</option>)}</NativeSelect>
-                  : <Input type={f.type === "email" ? "email" : f.type === "number" ? "number" : "text"} required={f.required} value={values[f.name] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />}
+                <Field key={f.name} htmlFor={`f-${f.name}`} label={`${f.label}${f.required ? " *" : ""}`} error={fieldErrors[f.name]}>
+                  {f.type === "textarea" ? <Textarea id={`f-${f.name}`} name={f.name} required={f.required} value={values[f.name] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
+                  : f.type === "select" ? <NativeSelect id={`f-${f.name}`} name={f.name} required={f.required} value={values[f.name] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}><option value="">Select…</option>{f.options?.map((o) => <option key={o}>{o}</option>)}</NativeSelect>
+                  : <Input id={`f-${f.name}`} name={f.name} type={f.type === "email" ? "email" : f.type === "number" ? "number" : "text"} required={f.required} value={values[f.name] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />}
                 </Field>
               ))}
               <Button className="w-full" variant="navy" loading={loading}>Submit</Button>

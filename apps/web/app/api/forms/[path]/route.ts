@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AppError, createExecution } from "@ominiflow/core";
-import { rateLimit } from "@ominiflow/queue";
+import { channels, publish, rateLimit, redis } from "@ominiflow/queue";
 import { clientIp } from "@/lib/server/api";
 import { resolveHook } from "@/lib/server/webhooks";
 
@@ -60,6 +60,11 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       triggerPayload: payload,
       triggerItems: [{ json: payload }],
     });
+    if (isTest) {
+      // One test event per "listen", like n8n: stop listening and hand the run to the editor.
+      await redis().del(`omini:testlisten:${wf.id}`);
+      await publish(channels.testWebhook(wf.id), { executionId: exe.id, nodeId: node.id });
+    }
     return NextResponse.json({ ok: true, message: c.successMessage ?? "Thanks!", executionId: exe.id });
   } catch (e) {
     return err(e);

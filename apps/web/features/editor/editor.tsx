@@ -134,8 +134,13 @@ function EditorInner({ workflowId }: { workflowId: string }) {
     }
   }, [path, workflowId]);
 
-  const listen = useCallback(async () => {
-    if (!(await save(true))) return;
+  const listen = useCallback(async (opts?: { openFormFor?: string }) => {
+    // Open the tab synchronously (inside the click) so pop-up blockers allow it.
+    const formTab = opts?.openFormFor ? window.open("about:blank", "_blank") : null;
+    if (!(await save(true))) {
+      formTab?.close();
+      return;
+    }
     const ctl = new AbortController();
     listenCtl.current?.abort();
     listenCtl.current = ctl;
@@ -143,11 +148,27 @@ function EditorInner({ workflowId }: { workflowId: string }) {
       const r = await api(path(`/workflows/${workflowId}/test-webhook`), { method: "POST" });
       setListening(true);
       await refreshMeta();
-      toast.info(`Listening for 2 minutes — send a request to ${r.webhooks[0]?.url ?? "the test URL"}`);
+      const form = opts?.openFormFor ? r.webhooks.find((h: any) => h.nodeId === opts.openFormFor) : null;
+      if (form && formTab) {
+        formTab.location.href = form.url;
+        toast.info("Test form opened in a new tab — submit it to run the workflow");
+      } else {
+        formTab?.close();
+        toast.info(`Listening for 2 minutes — send a request to ${r.webhooks[0]?.url ?? "the test URL"}`);
+      }
       const deadline = Date.now() + 120_000;
       while (Date.now() < deadline && !ctl.signal.aborted) {
         const p = await api(path(`/workflows/${workflowId}/test-webhook`), { signal: ctl.signal });
-        if (p.executionId) { track(p.executionId); toast.success("Test event received"); break; }
+        if (p.executionId) {
+          track(p.executionId);
+          if (p.nodeId) {
+            // n8n-style: focus the trigger and show what it received
+            useEditor.getState().showOutput(p.nodeId);
+            setPanel("config");
+          }
+          toast.success(form ? "Form submitted — running the workflow" : "Test event received");
+          break;
+        }
         if (!p.listening) break;
       }
     } catch (e) {
@@ -480,7 +501,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
         {panel && (
           <aside className="w-full max-w-[420px] shrink-0 border-l bg-card max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:shadow-2xl">
             {panel === "ai" ? <AiPanel onClose={() => setPanel(null)} /> : (
-              <ConfigPanel webhooks={meta?.webhooks ?? []} listening={listening} onListen={listen} onStopListening={stopListening} onTestStep={(id) => runTest(id)} onClose={() => { setPanel(null); st.select(null); }} />
+              <ConfigPanel webhooks={meta?.webhooks ?? []} listening={listening} onListen={(o) => listen(o)} onStopListening={stopListening} onTestStep={(id) => runTest(id)} onClose={() => { setPanel(null); st.select(null); }} />
             )}
           </aside>
         )}

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Copy, ExternalLink, Play, Radio, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -18,7 +18,7 @@ export interface WebhookInfo { nodeId: string; path: string; method: string; isT
 export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, listening, onClose }: {
   webhooks: WebhookInfo[];
   onTestStep: (nodeId: string) => void;
-  onListen: () => void;
+  onListen: (opts?: { openFormFor?: string }) => void;
   onStopListening: () => void;
   listening: boolean;
   onClose: () => void;
@@ -34,6 +34,21 @@ export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, l
   const issues = useEditor(useShallow((s) => s.issues.filter((i) => i.nodeId === selectedId)));
   const deleteSelected = useEditor((s) => s.deleteSelected);
   const [port, setPort] = useState(0);
+  const outputFocus = useEditor((s) => s.outputFocus);
+  const [tab, setTab] = useState("params");
+  // reset per node; jump to Output when a test event arrives for this node
+  useEffect(() => {
+    if (outputFocus && outputFocus === selectedId) {
+      setTab("output");
+      useEditor.setState({ outputFocus: null });
+    } else setTab("params");
+  }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (outputFocus && outputFocus === selectedId) {
+      setTab("output");
+      useEditor.setState({ outputFocus: null });
+    }
+  }, [outputFocus, selectedId]);
   if (!node || !selectedId) return null;
   const d = node.data;
   const base = typeof window !== "undefined" ? window.location.origin : "";
@@ -57,7 +72,7 @@ export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, l
       {issues.length > 0 && (
         <div className="space-y-1 border-b bg-amber-500/5 px-4 py-2">{issues.map((i, k) => <p key={k} className={i.severity === "error" ? "text-[11px] text-destructive" : "text-[11px] text-amber-700"}>{i.message}</p>)}</div>
       )}
-      <Tabs key={node.id} defaultValue="params" className="flex min-h-0 flex-1 flex-col">
+      <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
         <TabsList className="mx-4 mt-3 self-start">
           <TabsTrigger value="params">Parameters</TabsTrigger>
           <TabsTrigger value="input">Input</TabsTrigger>
@@ -82,11 +97,13 @@ export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, l
                 )}
                 {!readOnly && (listening ? (
                   <div className="flex items-center gap-2">
-                    <span className="flex items-center gap-1.5 text-red-500"><Radio className="h-3.5 w-3.5 animate-pulse" /> Listening for a test event…</span>
+                    <span className="flex items-center gap-1.5 text-red-500"><Radio className="h-3.5 w-3.5 animate-pulse" /> {isForm ? "Waiting for a form submission…" : "Listening for a test event…"}</span>
                     <Button size="sm" variant="outline" onClick={onStopListening}><Square /> Stop listening</Button>
                   </div>
                 ) : (
-                  <Button size="sm" variant="outline" onClick={onListen}><Radio /> Listen for test event</Button>
+                  isForm
+                    ? <Button size="sm" variant="outline" onClick={() => onListen({ openFormFor: node.id })}><ExternalLink /> Test form</Button>
+                    : <Button size="sm" variant="outline" onClick={() => onListen()}><Radio /> Listen for test event</Button>
                 ))}
               </div>
             )}

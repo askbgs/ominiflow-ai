@@ -32,6 +32,8 @@ interface EditorState {
   dirty: boolean;
   readOnly: boolean;
   selectedId: string | null;
+  /** When set, the config panel opens this node on its Output tab. */
+  outputFocus: string | null;
   past: Snapshot[];
   future: Snapshot[];
   clipboard: { nodes: AnyNode[]; edges: FlowEdge[] } | null;
@@ -52,6 +54,7 @@ interface EditorState {
   updateConfig(id: string, key: string, value: unknown): void;
   updateComment(id: string, text: string): void;
   select(id: string | null): void;
+  showOutput(id: string): void;
   deleteSelected(): void;
   duplicateSelected(): void;
   copySelected(): void;
@@ -102,6 +105,7 @@ export const useEditor = create<EditorState>((set, get) => {
     dirty: false,
     readOnly: false,
     selectedId: null,
+    outputFocus: null,
     past: [],
     future: [],
     clipboard: null,
@@ -195,6 +199,9 @@ export const useEditor = create<EditorState>((set, get) => {
     },
     updateComment(id, text) {
       mutate((s) => ({ nodes: s.nodes.map((n) => (n.id === id && n.type === "comment" ? { ...n, data: { ...n.data, text } } : n)) }), true, true);
+    },
+    showOutput(id) {
+      set((s) => ({ selectedId: id, outputFocus: id, nodes: s.nodes.map((n) => ({ ...n, selected: n.id === id })) }));
     },
     select(id) {
       set((s) => ({ selectedId: id, nodes: s.nodes.map((n) => ({ ...n, selected: n.id === id })) }));
