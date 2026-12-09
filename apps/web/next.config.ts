@@ -1,5 +1,14 @@
 import type { NextConfig } from "next";
 import path from "node:path";
+import { existsSync } from "node:fs";
+
+// One .env at the repo root serves web + worker (Next itself only reads apps/web/.env). Real env vars win.
+for (const f of [path.resolve(process.cwd(), "../../.env"), path.resolve(process.cwd(), ".env")]) {
+  if (existsSync(f)) {
+    try { process.loadEnvFile(f); } catch { /* unreadable: ignore */ }
+    break;
+  }
+}
 
 const isProd = process.env.NODE_ENV === "production";
 
