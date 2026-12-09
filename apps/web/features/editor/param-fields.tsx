@@ -67,7 +67,9 @@ function JsonField({ nodeId, value, onChange, allowExpressions }: { nodeId: stri
   const initial = typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 2);
   const [text, setText] = useState(initial);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => setText(typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 2)), [nodeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setText(typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 2));
+  }, [nodeId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-1">
       <ExpressionInput nodeId={nodeId} multiline mono allowExpressions={allowExpressions} value={text} onChange={(t) => {

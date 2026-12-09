@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useReactFlow } from "@xyflow/react";
 import { AlertTriangle, Bot, Check, Loader2, Send, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,14 +21,40 @@ const SUGGESTIONS = [
   "Why did the last execution fail and how do I fix it?",
 ];
 
+/** Minimal, safe markdown: headings, bullets, numbered lists, **bold**, `code`. No HTML injection. */
+function inline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong>
+    : part.startsWith("`") && part.endsWith("`") ? <code key={i} className="rounded bg-muted px-1 text-[12px]">{part.slice(1, -1)}</code>
+    : part,
+  );
+}
 function renderText(t: string) {
-  return t.split("\n").map((line, i) => <p key={i} className={line.startsWith("- ") || line.startsWith("* ") ? "pl-3" : ""}>{line.replace(/\*\*(.*?)\*\*/g, "$1") || "\u00a0"}</p>);
+  return String(t ?? "").split("\n").map((raw, i) => {
+    const line = raw.trimEnd();
+    if (!line.trim()) return <div key={i} className="h-1.5" />;
+    const h = line.match(/^#{1,6}\s+(.*)$/);
+    if (h) return <p key={i} className="pt-1 font-semibold">{inline(h[1])}</p>;
+    const b = line.match(/^\s*[-*•]\s+(.*)$/);
+    if (b) return <p key={i} className="flex gap-1.5 pl-2"><span className="text-muted-foreground">•</span><span>{inline(b[1])}</span></p>;
+    const n = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
+    if (n) return <p key={i} className="flex gap-1.5 pl-2"><span className="text-muted-foreground">{n[1]}.</span><span>{inline(n[2])}</span></p>;
+    return <p key={i}>{inline(line)}</p>;
+  });
 }
 
 export function AiPanel({ onClose }: { onClose: () => void }) {
   const { path, ws, plan } = useWorkspace();
   const workflowId = useEditor((s) => s.workflowId);
   const replace = useEditor((s) => s.replaceDefinition);
+  const setName = useEditor((s) => s.setName);
+  const rf = useReactFlow();
+  const applyProposal = (proposal: WorkflowDefinition) => {
+    replace(proposal);
+    const current = useEditor.getState().name;
+    if (proposal.name && (!current || current.startsWith("Untitled"))) setName(proposal.name);
+    setTimeout(() => rf.fitView({ padding: 0.25, maxZoom: 1, duration: 300 }), 50);
+  };
   const definition = useEditor((s) => s.definition);
   const info = useQuery({ queryKey: ["ai", ws.id, workflowId], queryFn: () => api(path(`/ai/assistant?workflowId=${workflowId}`)) });
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -44,7 +71,11 @@ export function AiPanel({ onClose }: { onClose: () => void }) {
       setMsgs(c.messages.map((m: any) => ({ role: m.role, content: m.content, proposal: m.proposal })));
     }
   }, [info.data]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => end.current?.scrollIntoView({ behavior: "smooth" }), [msgs]);
+  useEffect(() => {
+    // Braces matter: newer browsers return a Promise from scrollIntoView, and an effect
+    // must never return anything but a cleanup function.
+    end.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgs]);
   const aiEnabled = plan?.features.includes("ai");
   const providers: string[] = info.data?.providers ?? [];
 
@@ -96,7 +127,7 @@ export function AiPanel({ onClose }: { onClose: () => void }) {
                         {!!m.unsupported?.length && <p className="mt-2 flex gap-1 text-amber-700"><AlertTriangle className="h-3.5 w-3.5" />Unsupported: {m.unsupported.join(", ")}</p>}
                         {!!m.missingCredentials?.length && <p className="mt-2 text-amber-700">Connect credentials for: {m.missingCredentials.map((c) => c.nodeName).join(", ")}</p>}
                         {!!m.issues?.filter((x) => x.severity === "warning").length && <p className="mt-1 text-muted-foreground">{m.issues.filter((x) => x.severity === "warning").length} warning(s) — check the nodes after applying.</p>}
-                        <Button size="sm" className="mt-3" disabled={m.applied} onClick={() => { replace(m.proposal!); setMsgs((all) => all.map((x, j) => (j === i ? { ...x, applied: true } : x))); toast.success("Applied to canvas — review, save and test it"); }}>
+                        <Button size="sm" className="mt-3" disabled={m.applied} onClick={() => { applyProposal(m.proposal!); setMsgs((all) => all.map((x, j) => (j === i ? { ...x, applied: true } : x))); toast.success("Applied to canvas — review, save and test it"); }}>
                           {m.applied ? <><Check /> Applied</> : "Apply to canvas"}
                         </Button>
                       </div>

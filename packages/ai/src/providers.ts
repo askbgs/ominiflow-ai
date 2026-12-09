@@ -240,7 +240,7 @@ export function createProvider(cfg: ProviderConfig): AiProvider {
   const f = cfg.fetchImpl ?? fetch;
   switch (cfg.provider) {
     case "openai":
-      return openai(apiKey, f, cfg.baseUrl);
+      return openai(apiKey, f, cfg.baseUrl || process.env.OPENAI_BASE_URL || undefined);
     case "anthropic":
       return anthropic(apiKey, f);
     case "gemini":
