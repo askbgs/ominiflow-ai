@@ -94,9 +94,8 @@ export const jsonTransform = defineNode({
     return {
       outputs: [
         ctx.items.map((it, i) => {
-          let t = ctx.rawConfig.template;
-          if (typeof t === "string" && !t.includes("{{")) t = JSON.parse(t);
-          let v: unknown = typeof t === "string" ? ctx.evaluate(t, i) : ctx.param("template", i);
+          // JSON text with {{ }} is filled in JSON-aware by the engine (strings quoted, objects kept)
+          let v: unknown = ctx.param("template", i);
           if (typeof v === "string") {
             try {
               v = JSON.parse(v);

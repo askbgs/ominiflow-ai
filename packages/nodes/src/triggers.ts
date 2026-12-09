@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineNode, toItems } from "@ominiflow/node-sdk";
+import { defineNode, toItems, NodeOperationError } from "@ominiflow/node-sdk";
 import { cfg, credentialField } from "./util";
 import { connect, quoteIdent, type DbConnectionConfig } from "./db/driver";
 
@@ -22,7 +22,13 @@ export const manualTrigger = defineNode({
     if (ctx.trigger && Object.keys(ctx.trigger).length) return { outputs: [ctx.items] };
     const sample = ctx.rawConfig.sampleData;
     let data: unknown = sample;
-    if (typeof sample === "string" && sample.trim()) data = JSON.parse(sample);
+    if (typeof sample === "string" && sample.trim()) {
+      try {
+        data = JSON.parse(sample);
+      } catch (e) {
+        throw new NodeOperationError(`Test data is not valid JSON: ${(e as Error).message}`);
+      }
+    }
     if (data && typeof data === "object") return { outputs: [toItems(Array.isArray(data) ? data : [data])] };
     return { outputs: [[{ json: { triggeredAt: new Date().toISOString() } }]] };
   },

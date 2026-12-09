@@ -65,22 +65,18 @@ function RowsEditor({ nodeId, cols, value, onChange, addLabel }: { nodeId: strin
 }
 
 function JsonField({ nodeId, value, onChange, allowExpressions }: { nodeId: string; value: unknown; onChange: (v: unknown) => void; allowExpressions: boolean }) {
-  const initial = typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 2);
-  const [text, setText] = useState(initial);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    setText(typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 2));
-  }, [nodeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const show = (v: unknown) => (typeof v === "string" ? v : v === undefined ? "" : JSON.stringify(v, null, 2));
+  const [text, setText] = useState(show(value));
+  useEffect(() => setText(show(value)), [nodeId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="space-y-1">
-      <ExpressionInput nodeId={nodeId} multiline mono allowExpressions={allowExpressions} value={text} onChange={(t) => {
-        setText(t);
-        if (!t.trim()) { setErr(null); return onChange(undefined); }
-        if (t.trim().startsWith("{{") && t.trim().endsWith("}}")) { setErr(null); return onChange(t); }
-        try { onChange(JSON.parse(t)); setErr(null); } catch { if (t.includes("{{")) { onChange(t); setErr(null); } else setErr("Invalid JSON"); }
-      }} />
-      {err && <p className="text-[11px] text-destructive">{err}</p>}
-    </div>
+    <ExpressionInput nodeId={nodeId} multiline mono json allowExpressions={allowExpressions} value={text} onChange={(t) => {
+      setText(t);
+      if (!t.trim()) return onChange(undefined);
+      // plain JSON is stored as an object; JSON with {{ }} (or still being typed) is kept as text —
+      // the engine fills in the values JSON-aware at run time, and the preview below shows any problem.
+      if (!t.includes("{{")) { try { return onChange(JSON.parse(t)); } catch { /* keep text */ } }
+      onChange(t);
+    }} />
   );
 }
 

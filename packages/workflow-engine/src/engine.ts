@@ -10,7 +10,7 @@ import {
   type WebhookResponseInstruction,
 } from "@ominiflow/node-sdk";
 import { portIndex, type WorkflowDefinition, type WorkflowNode } from "./definition";
-import { resolveDeep, resolveTemplate, safeFn } from "./expression";
+import { jsonErrorHint, looksLikeJsonTemplate, resolveDeep, resolveJsonTemplate, resolveTemplate, safeFn } from "./expression";
 import { buildGraph, reachableFrom } from "./graph";
 import type { NodeRegistry } from "./registry";
 
@@ -179,6 +179,14 @@ export async function runWorkflow(opts: RunOptions): Promise<RunResult> {
     if (!nd) {
       return finish({ status: "failed", input: [], outputs: [], error: { message: `Node type ${node.type} v${node.typeVersion} is not installed` } });
     }
+    const jsonFields = new Set(nd.fields.filter((f) => f.type === "json").map((f) => f.name));
+    const parseJsonField = (name: string, text: string) => {
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        throw new NodeOperationError(`"${nd.fields.find((f) => f.name === name)?.label ?? name}" is not valid JSON: ${jsonErrorHint(text, e as Error)}`);
+      }
+    };
 
     // Gather inputs per port from completed upstream nodes.
     const inputs: Item[][] = nd.trigger ? [state.triggerItems] : nd.inputs.map(() => []);
@@ -248,7 +256,12 @@ export async function runWorkflow(opts: RunOptions): Promise<RunResult> {
           inputs,
           items,
           rawConfig: config,
-          param: <T,>(name: string, itemIndex = 0) => resolveDeep(config[name], scopeFor(itemIndex)) as T,
+          param: <T,>(name: string, itemIndex = 0) => {
+            const v = config[name];
+            // JSON fields typed as text with {{ }} inside → real JSON, not a string
+            if (looksLikeJsonTemplate(v) && jsonFields.has(name)) return (v.includes("{{") ? resolveJsonTemplate(v, scopeFor(itemIndex)) : parseJsonField(name, v)) as T;
+            return resolveDeep(v, scopeFor(itemIndex)) as T;
+          },
           evaluate: (expr: string, itemIndex = 0) => resolveTemplate(expr, scopeFor(itemIndex)),
           getCredential: async <T,>(slot = "credential") => {
             const data = await services.getCredential(node, slot);

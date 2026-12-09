@@ -23,6 +23,7 @@ import { ContextMenu, NodePicker, type MenuEntry } from "./context-menu";
 import { ThemeIconButton } from "@/components/theme-toggle";
 import { useTheme } from "@/lib/client/theme";
 import { ConfigPanel, type WebhookInfo } from "./config-panel";
+import { InputMapper } from "./input-mapper";
 import { ImportJsonDialog, VersionsDialog, WorkflowSettingsDialog } from "./dialogs";
 import { NodeLibrary } from "./node-library";
 import { useEditor } from "./store";
@@ -49,6 +50,12 @@ function EditorInner({ workflowId }: { workflowId: string }) {
   const st = useEditor();
   const { nodes, edges, onNodesChange, onEdgesChange, onConnect, readOnly } = st;
   const [panel, setPanel] = useState<"config" | "ai" | null>(null);
+  // n8n-style INPUT column beside the parameters (remembered per browser)
+  const [mapperPref, setMapperPrefState] = useState(true);
+  useEffect(() => { try { const v = localStorage.getItem("omini:mapper"); if (v !== null) setMapperPrefState(v === "1"); } catch { /* storage unavailable */ } }, []);
+  const setMapperPref = (v: boolean) => { setMapperPrefState(v); try { localStorage.setItem("omini:mapper", v ? "1" : "0"); } catch { /* ignore */ } };
+  const selectedHasInput = useEditor((s) => Boolean(s.selectedId && s.edges.some((e) => e.target === s.selectedId)));
+  const showMapper = panel === "config" && mapperPref && selectedHasInput;
   const [showLibrary, setShowLibrary] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -499,10 +506,14 @@ function EditorInner({ workflowId }: { workflowId: string }) {
           )}
         </div>
         {panel && (
-          <aside className="w-full max-w-[420px] shrink-0 border-l bg-card max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:shadow-2xl">
-            {panel === "ai" ? <AiPanel onClose={() => setPanel(null)} /> : (
-              <ConfigPanel webhooks={meta?.webhooks ?? []} listening={listening} onListen={(o) => listen(o)} onStopListening={stopListening} onTestStep={(id) => runTest(id)} onClose={() => { setPanel(null); st.select(null); }} />
-            )}
+          <aside className={cn("flex w-full shrink-0 border-l bg-card max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:shadow-2xl", showMapper ? "max-w-[420px] lg:max-w-[780px]" : "max-w-[420px]")}>
+            {showMapper && <InputMapper nodeId={st.selectedId!} onExecutePrevious={(id) => runTest(id)} className="hidden w-[360px] shrink-0 border-r lg:flex" />}
+            <div className="min-w-0 flex-1">
+              {panel === "ai" ? <AiPanel onClose={() => setPanel(null)} /> : (
+                <ConfigPanel webhooks={meta?.webhooks ?? []} listening={listening} onListen={(o) => listen(o)} onStopListening={stopListening} onTestStep={(id) => runTest(id)} onClose={() => { setPanel(null); st.select(null); }}
+                  mapperOpen={mapperPref} onToggleMapper={() => setMapperPref(!mapperPref)} />
+              )}
+            </div>
           </aside>
         )}
       </div>

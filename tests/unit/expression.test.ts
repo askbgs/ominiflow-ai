@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateExpression, ExpressionError, resolveTemplate, checkTemplateSyntax, safeFn } from "@ominiflow/workflow-engine";
+import { evaluateExpression, ExpressionError, resolveTemplate, checkTemplateSyntax, safeFn, resolveJsonTemplate, looksLikeJsonTemplate } from "@ominiflow/workflow-engine";
 
 const scope = {
   $json: { customer: { name: "Ada", email: "ada@example.com", tags: ["vip", "b2b"] }, total: 42, items: [1, 2, 3] },
@@ -71,5 +71,23 @@ describe("expression language", () => {
     expect(checkTemplateSyntax("{{ $json.a + }}")).toBeTruthy();
     expect(checkTemplateSyntax("{{ $json.a ")).toMatch(/closing/);
     expect(checkTemplateSyntax("ok {{ $json['a}}b'] }}")).toBeNull();
+  });
+});
+
+describe("JSON templates (n8n-style JSON fields)", () => {
+  const scope = { $json: { name: 'Gowry "G"', n: 3, tags: ["a", "b"], image: { url: "https://x/y.png" }, empty: null }, $node: {} };
+  it("inserts values as JSON outside strings and as text inside strings", () => {
+    expect(resolveJsonTemplate('{"name": {{ $json.name }}, "count": {{ $json.n }}, "tags": {{ $json.tags }}, "img": {{ $json.image }}}', scope)).toEqual({ name: 'Gowry "G"', count: 3, tags: ["a", "b"], img: { url: "https://x/y.png" } });
+    expect(resolveJsonTemplate('{"msg": "Hi {{ $json.name }}, see {{ $json.image.url }}"}', scope)).toEqual({ msg: 'Hi Gowry "G", see https://x/y.png' });
+    expect(resolveJsonTemplate('[{{ $json.n }}, "{{ $json.missing }}", {{ $json.missing }}]', scope)).toEqual([3, "", null]);
+  });
+  it("reports where the JSON is broken", () => {
+    expect(() => resolveJsonTemplate('{"a": {{ $json.n }},}', scope)).toThrow(/Invalid JSON.*line 1/);
+  });
+  it("only treats object/array text as JSON", () => {
+    expect(looksLikeJsonTemplate("{{ $json }}")).toBe(false);
+    expect(looksLikeJsonTemplate(' {"a": 1}')).toBe(true);
+    expect(looksLikeJsonTemplate("[1]")).toBe(true);
+    expect(looksLikeJsonTemplate("hello")).toBe(false);
   });
 });

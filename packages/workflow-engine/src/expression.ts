@@ -453,6 +453,19 @@ export interface TemplateSegment {
 }
 
 /** Split "Hello {{ $json.name }}!" into text and expression segments. */
+/** Index of the `}}` closing the `{{` at `start` (string literals inside the expression are skipped). */
+export function findTemplateEnd(input: string, start: number): number {
+  let j = start + 2;
+  let quote: string | null = null;
+  for (; j < input.length; j++) {
+    const c = input[j];
+    if (quote) { if (c === "\\") j++; else if (c === quote) quote = null; continue; }
+    if (c === '"' || c === "'" || c === "`") quote = c;
+    else if (c === "}" && input[j + 1] === "}") return j;
+  }
+  throw new ExpressionError("Missing closing '}}'", input);
+}
+
 export function parseTemplate(input: string): TemplateSegment[] {
   const segs: TemplateSegment[] = [];
   let i = 0;
@@ -460,16 +473,7 @@ export function parseTemplate(input: string): TemplateSegment[] {
     const start = input.indexOf("{{", i);
     if (start === -1) { segs.push({ text: input.slice(i) }); break; }
     if (start > i) segs.push({ text: input.slice(i, start) });
-    // find matching }} while skipping string literals
-    let j = start + 2;
-    let quote: string | null = null;
-    for (; j < input.length; j++) {
-      const c = input[j];
-      if (quote) { if (c === "\\") j++; else if (c === quote) quote = null; continue; }
-      if (c === '"' || c === "'" || c === "`") quote = c;
-      else if (c === "}" && input[j + 1] === "}") break;
-    }
-    if (j >= input.length) throw new ExpressionError("Missing closing '}}'", input);
+    const j = findTemplateEnd(input, start);
     segs.push({ expr: input.slice(start + 2, j) });
     i = j + 2;
   }
@@ -515,4 +519,52 @@ export function checkTemplateSyntax(input: string): string | null {
   } catch (e) {
     return (e as Error).message;
   }
+}
+
+/** True for JSON text (object/array literal) as opposed to a lone `{{ expression }}`. */
+export const looksLikeJsonTemplate = (v: unknown): v is string => typeof v === "string" && /^\s*(\[|\{(?!\{))/.test(v);
+
+/**
+ * Resolve `{{ }}` inside JSON text, n8n-style, then parse it:
+ *  - inside a JSON string  ("Hi {{ $json.name }}")  → the value is inserted as escaped text
+ *  - outside a string      ({"n": {{ $json.n }}})    → the value is inserted as JSON (strings get quotes, objects stay objects)
+ */
+export function resolveJsonTemplate(input: string, scope: Record<string, unknown>, opts: EvalOptions = {}): unknown {
+  let out = "";
+  let inStr = false;
+  let i = 0;
+  while (i < input.length) {
+    if (input[i] === "{" && input[i + 1] === "{") {
+      const end = findTemplateEnd(input, i);
+      const v = evaluateExpression(input.slice(i + 2, end), scope, opts);
+      if (inStr) out += JSON.stringify(v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)).slice(1, -1);
+      else out += v === undefined ? "null" : JSON.stringify(v) ?? "null";
+      i = end + 2;
+      continue;
+    }
+    const c = input[i];
+    if (inStr) {
+      if (c === "\\") { out += c + (input[i + 1] ?? ""); i += 2; continue; }
+      if (c === '"') inStr = false;
+    } else if (c === '"') inStr = true;
+    out += c;
+    i++;
+  }
+  try {
+    return JSON.parse(out);
+  } catch (e) {
+    throw new ExpressionError(`Invalid JSON: ${jsonErrorHint(out, e as Error)}`, input);
+  }
+}
+
+/** "Unexpected token } in JSON at position 12" → adds line/column and a snippet. */
+export function jsonErrorHint(text: string, e: Error): string {
+  const m = /position (\d+)/.exec(e.message);
+  const msg = e.message.replace(/^JSON\.parse: /, "").replace(/ in JSON at position \d+.*$/, "");
+  if (!m) return msg;
+  const pos = Number(m[1]);
+  const before = text.slice(0, pos);
+  const line = before.split("\n").length;
+  const col = pos - before.lastIndexOf("\n");
+  return `${msg} (line ${line}, column ${col}, near "${text.slice(Math.max(0, pos - 12), pos + 12).replace(/\s+/g, " ")}")`;
 }

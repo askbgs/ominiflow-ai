@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Copy, ExternalLink, Play, Radio, Square, Trash2, X } from "lucide-react";
+import { Copy, ExternalLink, PanelLeftClose, PanelLeftOpen, Play, Radio, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
@@ -10,14 +10,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NodeIcon } from "@/components/node-icon";
 import { isVisible, ParamInput } from "./param-fields";
 import { DataView } from "./data-view";
+import { InputMapper } from "./input-mapper";
 import { useEditor } from "./store";
 import type { FlowNode } from "./types";
 import { asPorts } from "@/lib/client/ports";
 
 export interface WebhookInfo { nodeId: string; path: string; method: string; isTest: boolean }
 
-export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, listening, onClose }: {
+export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, listening, onClose, mapperOpen, onToggleMapper }: {
   webhooks: WebhookInfo[];
+  mapperOpen?: boolean;
+  onToggleMapper?: () => void;
   onTestStep: (nodeId: string) => void;
   onListen: (opts?: { openFormFor?: string }) => void;
   onStopListening: () => void;
@@ -69,6 +72,11 @@ export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, l
           <Input id="node-name-input" className="h-8 font-semibold" value={d.name} disabled={readOnly} onChange={(e) => update(node.id, { name: e.target.value })} />
           <p className="mt-1 text-[11px] text-muted-foreground">{def?.description} · <code>{d.type}</code> v{d.typeVersion}</p>
         </div>
+        {onToggleMapper && !def?.trigger && (
+          <button onClick={onToggleMapper} className="hidden rounded p-1 text-muted-foreground hover:bg-accent lg:block" aria-label={mapperOpen ? "Hide input fields" : "Show input fields"} title={mapperOpen ? "Hide input fields" : "Show input fields (drag them into parameters)"}>
+            {mapperOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
+          </button>
+        )}
         <button onClick={onClose} className="rounded p-1 text-muted-foreground hover:bg-accent" aria-label="Close panel"><X className="h-4 w-4" /></button>
       </div>
       {issues.length > 0 && (
@@ -119,8 +127,9 @@ export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, l
             {def && def.fields.length === 0 && <p className="text-xs text-muted-foreground">This node has no parameters.</p>}
           </TabsContent>
           <TabsContent value="input">
-            {inputs.length ? inputs.map((p, i) => <div key={i} className="mb-3">{inputs.length > 1 && <div className="mb-1 text-[11px] font-medium">Input {i + 1}</div>}<DataView items={p as unknown[]} /></div>)
-              : <p className="text-xs text-muted-foreground">Run the workflow (or Test step) to see this node&apos;s input.</p>}
+            {def?.trigger ? (
+              inputs.length ? inputs.map((p, i) => <DataView key={i} items={p as unknown[]} />) : <p className="text-xs text-muted-foreground">Triggers have no input — see the Output tab after a test event.</p>
+            ) : <div className="-m-4"><InputMapper nodeId={node.id} onExecutePrevious={onTestStep} /></div>}
           </TabsContent>
           <TabsContent value="output">
             {run?.error && <pre className="mb-3 whitespace-pre-wrap rounded-lg bg-destructive/10 p-2 text-[11px] text-destructive">{run.error.message}{run.error.details ? `\n${JSON.stringify(run.error.details, null, 2)}` : ""}</pre>}

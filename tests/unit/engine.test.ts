@@ -265,3 +265,28 @@ describe("workflow validation", () => {
     expect(v.issues.filter((i) => i.severity === "error")).toEqual([]);
   });
 });
+
+describe("JSON parameters with {{ }} values", () => {
+  it("JSON Transform builds real JSON from a template typed as text", async () => {
+    const { createRegistry } = await import("@ominiflow/nodes");
+    const { runWorkflow } = await import("@ominiflow/workflow-engine");
+    const seen: Record<string, any> = {};
+    const r = await runWorkflow({
+      definition: {
+        nodes: [
+          { id: "t", type: "trigger.manual", typeVersion: 1, name: "t", position: { x: 0, y: 0 }, config: { sampleData: { customer: { name: 'Ada "A"', tags: ["vip"] }, total: 42 } } },
+          { id: "j", type: "data.jsonTransform", typeVersion: 1, name: "j", position: { x: 0, y: 0 }, config: { template: '{\n  "who": {{ $json.customer.name }},\n  "total": {{ $json.total }},\n  "tags": {{ $json.customer.tags }},\n  "msg": "Hi {{ $json.customer.name }}, you owe {{ $json.total }}"\n}' } },
+        ],
+        edges: [{ source: "t", target: "j", sourceHandle: "out-0", targetHandle: "in-0" }],
+      },
+      registry: createRegistry(),
+      workflow: { id: "wf", name: "w", workspaceId: "ws" },
+      execution: { id: "ex", isTest: true, mode: "manual" },
+      services: { getCredential: async () => ({}), http: async () => { throw new Error("no http"); } },
+      hooks: { onNodeFinish: (rec) => void (seen[rec.nodeId] = rec) },
+      sleep: async () => undefined,
+    });
+    expect(r.status).toBe("success");
+    expect(seen.j.outputs[0][0].json).toEqual({ who: 'Ada "A"', total: 42, tags: ["vip"], msg: 'Hi Ada "A", you owe 42' });
+  });
+});

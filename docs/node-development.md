@@ -72,3 +72,10 @@ The URL is signed with `AUTH_SECRET`, so it can be passed to Telegram, WhatsApp,
 ## Model fields (`type: "model"`)
 
 AI nodes use `{ type: "model", modelPurpose: "chat" | "embedding" | "image", providerField: "provider" }`. The editor calls `POST /api/w/:ws/ai/models` with the node's provider and selected credential; the server lists the models that key can use (OpenAI `/v1/models`, Anthropic `/v1/models`, Gemini `models` by supported method), caches them for 10 minutes, and the field shows a dropdown with a "type a model ID" escape hatch.
+
+## Mapping fields between nodes (editor)
+
+- **Input column**: when a node with inputs is open, the editor shows every upstream node's output as a schema (type, key, sample value). Nodes that haven't run offer **Execute previous nodes** (runs the workflow up to the parent).
+- **Drag** a field onto any parameter to drop `{{ $json.path }}` at the pointer, or **click** it to insert at the cursor of the last parameter you edited. The direct parent maps as `$json…`; other ancestors as `$node["Name"].json…`. Keys with spaces use bracket paths (`$json["first name"]`), arrays map their first element (`$json.lines[0].sku`).
+- **Autocomplete** inside `{{ }}`: type `$json.` (or `$node["`) to get the real keys from the last run; ↑/↓ and Enter/Tab to accept.
+- **JSON parameters** (JSON Transform, HTTP body, Webhook Response, DB columns…) can mix JSON and expressions. Outside quotes a value is inserted as JSON (`{"total": {{ $json.total }}}` → `{"total": 42}`; strings are quoted, objects/arrays kept); inside quotes it is inserted as escaped text (`"Hi {{ $json.name }}"`). The preview shows the resulting JSON, and broken JSON is reported with line/column.
