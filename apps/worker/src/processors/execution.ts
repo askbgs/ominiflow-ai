@@ -1,5 +1,5 @@
 import { prisma, type ExecutionStatus } from "@ominiflow/database";
-import { assertAiQuota, loadCredentialData, recordUsage } from "@ominiflow/core";
+import { assertAiQuota, loadCredentialData, recordUsage, saveFile } from "@ominiflow/core";
 import { getRegistry } from "@ominiflow/nodes";
 import { channels, enqueueResume, isCancelRequested, publish, redis, type ExecutionJob } from "@ominiflow/queue";
 import { createLogger, redact, safeFetch, secretStrings, truncateForStorage } from "@ominiflow/shared";
@@ -71,7 +71,13 @@ export async function processExecution(job: ExecutionJob): Promise<void> {
   const completedSoFar: EngineState["completed"] = { ...(rawState.completed ?? {}) };
 
   const saveNode = async (rec: NodeRunRecord) => {
-    const clean = (v: unknown) => truncateForStorage(redact(v, secrets));
+    // Truncate per item (never the whole array) so history keeps its [port][item] shape.
+    const clean = (ports: unknown[][]) =>
+      ports.map((p) => {
+        const items = (p ?? []).slice(0, 1000).map((j) => truncateForStorage(redact(j, secrets), 256 * 1024));
+        if ((p ?? []).length > 1000) items.push({ __truncated: true, note: `${p.length - 1000} more items not stored` });
+        return items;
+      });
     const statusMap = { success: "SUCCESS", failed: "FAILED", skipped: "SKIPPED", waiting: "WAITING" } as const;
     const data = {
       nodeName: rec.nodeName,
@@ -120,6 +126,10 @@ export async function processExecution(job: ExecutionJob): Promise<void> {
           recordUsage(exe.workspaceId, "AI_TOKENS", u.inputTokens + u.outputTokens, exe.id, { nodeId, provider: u.provider, model: u.model }).catch(() => undefined);
         },
         staticData,
+        saveFile: async (nodeId, data, o) => {
+          const f = await saveFile({ workspaceId: exe.workspaceId, executionId: exe.id, name: o.name, mimeType: o.mimeType, data });
+          return { id: f.id, url: f.url, name: f.name, mimeType: f.mimeType, size: f.size };
+        },
       },
       hooks: {
         async onNodeStart(node) {

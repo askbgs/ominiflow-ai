@@ -15,7 +15,25 @@ async function providerFor(ctx: ExecutionContext, provider: AiProviderId): Promi
     apiKey = c.apiKey;
     baseUrl = c.baseUrl || undefined;
   }
-  return createProvider({ provider, apiKey, baseUrl });
+  return createProvider({ provider, apiKey, baseUrl, fetchImpl: fetchVia(ctx.http) });
+}
+
+/** fetch() adapter over the SSRF-protected node HTTP client (custom base URLs can't reach internal hosts). */
+export function fetchVia(http: ExecutionContext["http"]): typeof fetch {
+  return (async (input: string | URL | Request, init: RequestInit = {}) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const r = await http(url, {
+      method: init.method ?? "GET",
+      headers: Object.fromEntries(new Headers(init.headers ?? {}).entries()),
+      body: typeof init.body === "string" ? init.body : undefined,
+      timeoutMs: 180_000,
+      maxResponseBytes: 60 * 1024 * 1024,
+      // binary-safe: callers decode via arrayBuffer() or text()
+      responseEncoding: "base64",
+    });
+    const bytes = Buffer.from(r.bodyText, "base64");
+    return new Response(r.status === 204 || r.status === 304 ? null : bytes, { status: r.status || 500, headers: r.headers });
+  }) as typeof fetch;
 }
 
 async function chat(ctx: ExecutionContext, provider: AiProviderId, messages: ChatMessage[], i: number, json = false) {
@@ -44,8 +62,17 @@ const providerField: ParamField = {
     { label: "Google Gemini", value: "gemini" },
   ],
 };
-const commonFields: ParamField[] = [
-  { name: "model", label: "Model (empty = default)", type: "string", placeholder: "e.g. claude-sonnet-4-5, gpt-4o-mini, gemini-2.5-flash" },
+/** Model picker: the editor loads the live model list for the provider + selected credential. */
+const modelField = (o: Partial<ParamField> & { modelPurpose: "chat" | "embedding" | "image" }): ParamField => ({
+  name: "model",
+  label: "Model",
+  type: "model",
+  description: "Loaded from the provider using the selected credential (or the platform key). Empty = provider default.",
+  expressions: false,
+  ...o,
+});
+const commonFieldsFor = (o: Partial<ParamField>): ParamField[] => [
+  modelField({ modelPurpose: "chat", ...o }),
   { name: "temperature", label: "Temperature", type: "number", default: 0.7 },
   { name: "maxTokens", label: "Max output tokens", type: "number", default: 1024 },
 ];
@@ -82,7 +109,7 @@ function chatNode(type: string, name: string, provider: AiProviderId, icon: stri
       credentialField([CRED_FOR[provider]], false, "API credential (empty = platform key)"),
       { name: "systemPrompt", label: "System prompt", type: "text" },
       { name: "prompt", label: "Prompt", type: "text", required: true, default: "{{ $json.text }}" },
-      ...commonFields,
+      ...commonFieldsFor({ modelProvider: provider }),
       { name: "jsonOutput", label: "Parse response as JSON", type: "boolean", default: false },
       outputField,
     ],
@@ -125,7 +152,7 @@ function taskNode(
     outputs: main,
     requiresFeature: "ai",
     credentialTypes: ["openaiApi", "anthropicApi", "geminiApi"],
-    fields: [providerField, credAll, ...extraFields, ...commonFields, { ...outputField, default: defaultOut }],
+    fields: [providerField, credAll, ...extraFields, ...commonFieldsFor({ providerField: "provider" }), { ...outputField, default: defaultOut }],
     configSchema: cfg({ ...common, outputField: z.string().default(defaultOut), ...extraSchema }),
     async execute(ctx) {
       const out: Item[] = [];
@@ -230,7 +257,7 @@ export const embeddings = defineNode({
     { ...providerField, default: "openai", options: [{ label: "OpenAI", value: "openai" }, { label: "Google Gemini", value: "gemini" }] },
     credentialField(["openaiApi", "geminiApi"], false, "API credential (empty = platform key)"),
     textField,
-    { name: "model", label: "Model (empty = default)", type: "string" },
+    modelField({ modelPurpose: "embedding", providerField: "provider" }),
     { ...outputField, default: "embedding" },
   ],
   configSchema: cfg({ provider: z.enum(["openai", "gemini"]).default("openai"), text: z.string().min(1), model: z.string().optional(), outputField: z.string().default("embedding") }),
@@ -244,33 +271,76 @@ export const embeddings = defineNode({
   },
 });
 
+const IMAGE_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+
 export const imageGen = defineNode({
   type: "ai.image",
   version: 1,
   name: "AI Image Generation",
-  description: "Generate an image from a prompt (OpenAI)",
+  description: "Generate an image from a prompt with OpenAI (GPT Image, DALL·E) or Google (Imagen, Gemini)",
   category: "ai",
   icon: "ImagePlus",
   color: "#a855f7",
   inputs: main,
   outputs: main,
   requiresFeature: "ai",
-  credentialTypes: ["openaiApi"],
+  credentialTypes: ["openaiApi", "geminiApi"],
   fields: [
-    credentialField(["openaiApi"], false, "OpenAI credential (empty = platform key)"),
-    { name: "prompt", label: "Prompt", type: "text", required: true },
-    { name: "model", label: "Model", type: "string", default: "gpt-image-1" },
-    { name: "size", label: "Size", type: "select", default: "1024x1024", options: ["1024x1024", "1024x1536", "1536x1024"].map((v) => ({ label: v, value: v })) },
+    { name: "provider", label: "AI provider", type: "select", default: "openai", options: [{ label: "OpenAI (GPT Image / DALL·E)", value: "openai" }, { label: "Google (Imagen / Gemini image)", value: "gemini" }] },
+    credentialField(["openaiApi", "geminiApi"], false, "API credential (empty = platform key)"),
+    modelField({ modelPurpose: "image", providerField: "provider", description: "Image models available to the selected credential. Empty = gpt-image-1 (OpenAI) or Imagen (Google)." }),
+    { name: "prompt", label: "Prompt", type: "text", required: true, default: "{{ $json.prompt }}" },
+    { name: "shape", label: "Shape", type: "select", default: "square", options: [{ label: "Square (1:1)", value: "square" }, { label: "Landscape", value: "landscape" }, { label: "Portrait", value: "portrait" }] },
+    { name: "quality", label: "Quality (OpenAI)", type: "select", default: "auto", options: ["auto", "low", "medium", "high"].map((v) => ({ label: v, value: v })), showIf: { provider: ["openai"] } },
+    { name: "fileName", label: "File name", type: "string", default: "image-{{ $itemIndex + 1 }}" },
+    { name: "includeBase64", label: "Also include base64 data in the output", type: "boolean", default: false, description: "Only if a later node needs the raw bytes — large images make executions heavy." },
     { ...outputField, default: "image" },
   ],
-  configSchema: cfg({ prompt: z.string().min(1), model: z.string().default("gpt-image-1"), size: z.string().default("1024x1024"), outputField: z.string().default("image") }),
+  configSchema: cfg({
+    provider: z.enum(["openai", "gemini"]).default("openai"),
+    model: z.string().optional(),
+    prompt: z.string().min(1),
+    shape: z.enum(["square", "landscape", "portrait"]).default("square"),
+    quality: z.enum(["auto", "low", "medium", "high"]).default("auto"),
+    fileName: z.string().optional(),
+    includeBase64: z.boolean().default(false),
+    outputField: z.string().default("image"),
+  }),
+  docs: "Output: { url, fileId, mimeType, size, model, provider }. The URL is a signed public link, so you can send it to Telegram, WhatsApp, email or a Google Drive upload node.",
   async execute(ctx) {
-    const p = await providerFor(ctx, "openai");
+    const provider = (ctx.rawConfig.provider ?? "openai") as AiProviderId;
+    if (provider !== "openai" && provider !== "gemini") throw new NodeOperationError("Image generation supports OpenAI and Google providers");
+    const p = await providerFor(ctx, provider);
     const out: Item[] = [];
     for (let i = 0; i < ctx.items.length; i++) {
-      const r = await p.generateImage(String(ctx.param("prompt", i)), { model: String(ctx.rawConfig.model ?? "gpt-image-1"), size: String(ctx.rawConfig.size ?? "1024x1024"), signal: ctx.signal });
-      const img = r.images[0] ?? {};
-      out.push(withResult(ctx.items[i], i, String(ctx.rawConfig.outputField ?? "image"), { url: img.url ?? null, base64: img.b64 ?? null, mimeType: "image/png" }));
+      const prompt = String(ctx.param("prompt", i) ?? "").trim();
+      if (!prompt) throw new NodeOperationError(`Item ${i}: the prompt is empty`);
+      const r = await p.generateImage(prompt, {
+        model: (ctx.param<string>("model", i) || undefined) as string | undefined,
+        shape: ctx.rawConfig.shape as "square" | "landscape" | "portrait",
+        quality: ctx.rawConfig.quality as "auto" | "low" | "medium" | "high",
+        signal: ctx.signal,
+      });
+      const img = r.images[0];
+      const bytes = Buffer.from(img.b64, "base64");
+      const base = String(ctx.param("fileName", i) || `image-${i + 1}`).replace(/[^\w.-]+/g, "-").slice(0, 80);
+      const ext = IMAGE_EXT[img.mimeType] ?? "png";
+      const file = await ctx.saveFile(bytes, { name: base.endsWith(`.${ext}`) ? base : `${base}.${ext}`, mimeType: img.mimeType });
+      ctx.reportAiUsage({ provider, model: r.model, inputTokens: 0, outputTokens: 0 });
+      out.push(
+        withResult(ctx.items[i], i, String(ctx.rawConfig.outputField ?? "image"), {
+          url: file.url,
+          fileId: file.id,
+          fileName: file.name,
+          mimeType: img.mimeType,
+          size: file.size,
+          provider,
+          model: r.model,
+          ...(img.revisedPrompt ? { revisedPrompt: img.revisedPrompt } : {}),
+          ...(r.text ? { text: r.text } : {}),
+          ...(ctx.rawConfig.includeBase64 ? { base64: img.b64 } : {}),
+        }),
+      );
     }
     return { outputs: [out] };
   },
@@ -297,7 +367,7 @@ export const aiAgent = defineNode({
     { name: "prompt", label: "Task / user message", type: "text", required: true, default: "{{ $json.text }}" },
     { name: "tools", label: "HTTP tools", type: "list", description: "Each: name, description, method (GET|POST), url. GET tools receive input as query params; POST as JSON body." },
     { name: "maxIterations", label: "Max tool calls", type: "number", default: 5 },
-    ...commonFields,
+    ...commonFieldsFor({ providerField: "provider" }),
     { ...outputField, default: "answer" },
   ],
   configSchema: cfg({ ...common, systemPrompt: z.string().optional(), prompt: z.string().min(1), tools: z.array(toolSchema).default([]), maxIterations: z.coerce.number().int().min(1).max(20).default(5), outputField: z.string().default("answer") }),

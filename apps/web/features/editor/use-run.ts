@@ -7,13 +7,17 @@ import type { RunStatus } from "./types";
 const STATUS: Record<string, RunStatus> = { SUCCESS: "success", FAILED: "failed", SKIPPED: "skipped", WAITING: "waiting", RUNNING: "running", PENDING: "pending" };
 
 /** Apply a full execution record (node inputs/outputs) to the editor's run state. */
+import { asPorts } from "@/lib/client/ports";
+
 export function applyExecution(exe: any) {
   const st = useEditor.getState();
   const nodes: Record<string, any> = {};
   const data: Record<string, any> = {};
   for (const n of exe.nodes ?? []) {
-    nodes[n.nodeId] = { status: STATUS[n.status] ?? "pending", durationMs: n.durationMs ?? undefined, error: n.error?.message, itemCount: Array.isArray(n.output) ? n.output.reduce((a: number, p: unknown[]) => a + (p?.length ?? 0), 0) : 0 };
-    data[n.nodeId] = { input: n.input ?? [], output: n.output ?? [], error: n.error };
+    const input = asPorts(n.input);
+    const output = asPorts(n.output);
+    nodes[n.nodeId] = { status: STATUS[n.status] ?? "pending", durationMs: n.durationMs ?? undefined, error: n.error?.message, itemCount: output.reduce((a, p) => a + p.length, 0) };
+    data[n.nodeId] = { input, output, error: n.error };
   }
   st.patchRun({ executionId: exe.id, status: exe.status, error: exe.error?.message ?? null, nodes, data });
 }

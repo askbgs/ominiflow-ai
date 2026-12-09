@@ -14,6 +14,7 @@ import { googleCalendar } from "./google/calendar";
 export const googleNodes = [googleSheets, googleSheetsTrigger, googleDrive, googleDriveTrigger, gmail, gmailTrigger, googleCalendar];
 
 export { scheduleToCron } from "./triggers";
+export { fetchVia } from "./ai";
 export { applyHttpAuth, credentialTypes } from "./credentials";
 export { parseCsv } from "./data";
 export { buildStatement, quoteIdent } from "./db/driver";

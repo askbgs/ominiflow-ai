@@ -118,7 +118,7 @@ export const credentialTypes: CredentialTypeDefinition[] = [
       { name: "baseUrl", label: "Base URL (optional, OpenAI-compatible)" },
     ],
     schema: z.object({ apiKey: z.string().min(10), baseUrl: z.string().url().optional().or(z.literal("")) }),
-    test: (d) => testAi("https://api.openai.com/v1/models", { authorization: `Bearer ${d.apiKey}` }),
+    test: (d) => testAi(`${String(d.baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "")}/models`, { authorization: `Bearer ${d.apiKey}` }),
   },
   {
     type: "anthropicApi",

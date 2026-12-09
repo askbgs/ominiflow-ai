@@ -19,12 +19,23 @@ const workflow = {
   edges: [{ source: "t", target: "h" }, { source: "h", target: "s" }, { source: "s", target: "i" }],
 };
 
+// 8x8 red PNG
+const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC";
+
 let server: http.Server;
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
     req.resume();
     req.on("end", () => {
       res.setHeader("content-type", "application/json");
+      if (req.url?.endsWith("/models")) {
+        res.end(JSON.stringify({ data: ["gpt-4o-mini", "gpt-image-1", "dall-e-3", "text-embedding-3-small", "whisper-1"].map((id) => ({ id, object: "model" })) }));
+        return;
+      }
+      if (req.url?.endsWith("/images/generations")) {
+        res.end(JSON.stringify({ created: 1, data: [{ b64_json: PNG_B64 }] }));
+        return;
+      }
       res.end(JSON.stringify({
         model: "fake",
         choices: [{ message: { content: JSON.stringify({ reply: "## Plan\n1. **Runs daily**\n- summarizes news", workflow }) } }],
@@ -69,5 +80,55 @@ test("generate a workflow with the AI assistant and apply it", async ({ page }) 
   }
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved", { exact: true }).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("image node: models load from the credential and the image is returned as a viewable file", async ({ page, baseURL }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill("Image Tester");
+  await page.getByLabel("Work email").fill(`img-${Date.now()}@example.com`);
+  await page.getByLabel("Password").fill("img-password-123");
+  await page.getByLabel("Workspace name").fill("Image WS");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL(/dashboard/);
+  const ws = (await (await page.request.get("/api/me")).json()).currentWorkspace.id;
+  const headers = { origin: baseURL! };
+  const cred = await page.request.post(`/api/w/${ws}/credentials`, { headers, data: { name: "My OpenAI", type: "openaiApi", data: { apiKey: "sk-user-key-123456", baseUrl: "http://127.0.0.1:4010/v1" } } });
+  expect(cred.ok()).toBeTruthy();
+  const definition = {
+    nodes: [
+      { id: "t", type: "trigger.manual", typeVersion: 1, name: "Start", position: { x: 0, y: 0 }, config: {} },
+      { id: "img", type: "ai.image", typeVersion: 1, name: "Make picture", position: { x: 320, y: 0 }, config: { provider: "openai", prompt: "a red square" } },
+    ],
+    edges: [{ source: "t", target: "img", sourceHandle: "out-0", targetHandle: "in-0" }],
+  };
+  const { workflow } = await (await page.request.post(`/api/w/${ws}/workflows`, { headers, data: { name: "Image flow", definition } })).json();
+  await page.goto(`/workflows/${workflow.id}`);
+  await page.locator(".react-flow__node", { hasText: "Make picture" }).click();
+
+  // choosing the credential loads that key's image models — no typing
+  await page.getByRole("combobox").filter({ has: page.locator("option", { hasText: "My OpenAI" }) }).selectOption({ label: "My OpenAI (openaiApi)" });
+  const model = page.getByTestId("model-field").locator("select");
+  await expect(model.locator(`option[value="gpt-image-1"]`)).toHaveCount(1);
+  await expect(model.locator(`option[value="dall-e-3"]`)).toHaveCount(1);
+  await expect(model.locator(`option[value="gpt-4o-mini"]`)).toHaveCount(0); // chat models filtered out
+  await expect(page.getByText("from the selected credential")).toBeVisible();
+  await model.selectOption("gpt-image-1");
+
+  await page.getByRole("button", { name: "Test workflow" }).click();
+  await expect(page.locator("header").getByText("Success")).toBeVisible({ timeout: 30_000 });
+  await page.locator(".react-flow__node", { hasText: "Make picture" }).click();
+  await page.getByRole("tab", { name: /Output/ }).click();
+  const img = page.getByTestId("image-preview").locator("img").first();
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBe(8);
+  const src = await img.getAttribute("src");
+  expect(src).toMatch(/\/api\/files\/[0-9a-f-]{36}\?sig=/);
+  const file = await page.request.get(src!);
+  expect(file.headers()["content-type"]).toBe("image/png");
+  const bad = await page.request.get(src!.replace(/sig=.*/, "sig=forged"));
+  expect(bad.status()).toBe(404);
   expect(errors).toEqual([]);
 });

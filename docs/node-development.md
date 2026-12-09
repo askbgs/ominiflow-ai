@@ -58,3 +58,17 @@ Register it in `packages/nodes/src/index.ts` (`builtinNodes`). That's all — th
 Triggers: Manual, Webhook, Schedule, Form Submission, Email Received (inbound webhook), Database Polling · Logic: IF, Switch, Merge, Filter, Loop Over Items, Split in Batches, Wait, Delay, Stop and Error, No Operation · Data: Set, Edit Fields, JSON Transform, Data Mapping, Remove Fields, Aggregate, Parse JSON, XML Parser, CSV Parser, Date & Time · API: HTTP Request, REST API, GraphQL Request, Webhook Response · Database: PostgreSQL, MySQL, Oracle, SQL Query, Select/Insert/Update/Delete Records · AI: OpenAI Chat, Claude Chat, Gemini Chat, AI Agent (HTTP tools), Summarization, Classification, Information Extraction, Structured Output, Embeddings, Image Generation · Apps: Google Sheets (+ New Row trigger), Google Drive (+ New File trigger), Gmail (+ New Email trigger), Google Calendar.
 
 Google nodes share `packages/nodes/src/google/auth.ts` (`googleApi()` handles tokens, scopes and readable errors) — a good template for other OAuth APIs.
+
+## Files produced by nodes (`ctx.saveFile`)
+
+Nodes that produce binary data (e.g. **AI Image Generation**) call `ctx.saveFile(bytes, { name, mimeType })` instead of putting base64 into the item JSON. The bytes are stored in the `StoredFile` table (max 25 MB, deleted together with the execution) and the node outputs a small reference:
+
+```json
+{ "url": "https://<APP_URL>/api/files/<id>?sig=<hmac>", "fileId": "<id>", "mimeType": "image/png", "size": 123456, "model": "gpt-image-1", "provider": "openai" }
+```
+
+The URL is signed with `AUTH_SECRET`, so it can be passed to Telegram, WhatsApp, email or a Drive upload without a login; forged signatures return 404. Images are previewed in the editor's Output tab and on the execution page. Set `APP_URL` to the public URL so the links work outside the app.
+
+## Model fields (`type: "model"`)
+
+AI nodes use `{ type: "model", modelPurpose: "chat" | "embedding" | "image", providerField: "provider" }`. The editor calls `POST /api/w/:ws/ai/models` with the node's provider and selected credential; the server lists the models that key can use (OpenAI `/v1/models`, Anthropic `/v1/models`, Gemini `models` by supported method), caches them for 10 minutes, and the field shows a dropdown with a "type a model ID" escape hatch.

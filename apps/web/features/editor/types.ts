@@ -12,6 +12,9 @@ export interface ParamField {
   showIf?: Record<string, unknown[]>;
   expressions?: boolean;
   credentialTypes?: string[];
+  modelPurpose?: "chat" | "embedding" | "image";
+  modelProvider?: string;
+  providerField?: string;
 }
 
 export interface CatalogNode {

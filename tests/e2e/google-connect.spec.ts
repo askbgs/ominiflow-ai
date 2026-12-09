@@ -14,6 +14,8 @@ test.skip(!process.env.E2E_FAKE_GOOGLE, "set E2E_FAKE_GOOGLE=1 and point the web
 const ALL_SCOPES = "openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar";
 let server: http.Server;
 const tokenRequests: URLSearchParams[] = [];
+// unique per run: the server caches access tokens per refresh token, so a reused value would skip the refresh
+const REFRESH = `1//fake-refresh-token-${Date.now()}`;
 
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
@@ -34,7 +36,7 @@ test.beforeAll(async () => {
       const idToken = ["e30", Buffer.from(JSON.stringify({ email: "gowry@example.com" })).toString("base64url"), "sig"].join(".");
       res.setHeader("content-type", "application/json");
       // grant exactly what was requested in the consent step (Sheets + Gmail here)
-      res.end(JSON.stringify({ access_token: "ya29.fake", refresh_token: "1//fake-refresh-token", id_token: idToken, scope: ALL_SCOPES.split(" ").filter((s) => !s.endsWith("/drive") && !s.endsWith("/calendar")).join(" "), expires_in: 3600 }));
+      res.end(JSON.stringify({ access_token: "ya29.fake", refresh_token: REFRESH, id_token: idToken, scope: ALL_SCOPES.split(" ").filter((s) => !s.endsWith("/drive") && !s.endsWith("/calendar")).join(" "), expires_in: 3600 }));
     });
   });
   await new Promise<void>((r) => server.listen(4011, "127.0.0.1", r));
@@ -76,6 +78,6 @@ test("connect Google Sheets with Sign in with Google", async ({ page, context })
 
   // "Test" refreshes the token with the stored refresh token
   await page.getByRole("button", { name: "Test", exact: true }).click();
-  await expect.poll(() => tokenRequests.some((f) => f.get("grant_type") === "refresh_token" && f.get("refresh_token") === "1//fake-refresh-token")).toBe(true);
+  await expect.poll(() => tokenRequests.some((f) => f.get("grant_type") === "refresh_token" && f.get("refresh_token") === REFRESH)).toBe(true);
   expect(errors).toEqual([]);
 });

@@ -12,6 +12,7 @@ import { isVisible, ParamInput } from "./param-fields";
 import { DataView } from "./data-view";
 import { useEditor } from "./store";
 import type { FlowNode } from "./types";
+import { asPorts } from "@/lib/client/ports";
 
 export interface WebhookInfo { nodeId: string; path: string; method: string; isTest: boolean }
 
@@ -57,7 +58,8 @@ export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, l
   const isForm = d.type === "trigger.form";
   const isHook = def?.trigger === "webhook" || def?.trigger === "email" || isForm;
   const copy = (t: string) => { navigator.clipboard.writeText(t); toast.success("Copied"); };
-  const outputs = run?.output ?? [];
+  const outputs = asPorts(run?.output);
+  const inputs = asPorts(run?.input);
 
   return (
     <div className="flex h-full flex-col">
@@ -117,7 +119,7 @@ export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, l
             {def && def.fields.length === 0 && <p className="text-xs text-muted-foreground">This node has no parameters.</p>}
           </TabsContent>
           <TabsContent value="input">
-            {run?.input?.length ? run.input.map((p, i) => <div key={i} className="mb-3">{run.input!.length > 1 && <div className="mb-1 text-[11px] font-medium">Input {i + 1}</div>}<DataView items={p as unknown[]} /></div>)
+            {inputs.length ? inputs.map((p, i) => <div key={i} className="mb-3">{inputs.length > 1 && <div className="mb-1 text-[11px] font-medium">Input {i + 1}</div>}<DataView items={p as unknown[]} /></div>)
               : <p className="text-xs text-muted-foreground">Run the workflow (or Test step) to see this node&apos;s input.</p>}
           </TabsContent>
           <TabsContent value="output">

@@ -19,6 +19,7 @@ import { api, errorMessages } from "@/lib/client/api";
 import { useWorkspace } from "@/lib/client/session";
 import { useTheme } from "@/lib/client/theme";
 import { formatDuration } from "@/lib/utils";
+import { asPorts } from "@/lib/client/ports";
 
 const nodeTypes = { omni: CanvasNode, comment: CommentCard };
 
@@ -105,8 +106,8 @@ export default function ExecutionDetail() {
                 {nodeRec.error && <pre className="mb-3 whitespace-pre-wrap rounded-lg bg-destructive/10 p-2 text-[11px] text-destructive">{nodeRec.error.message}{nodeRec.error.details ? `\n${JSON.stringify(nodeRec.error.details, null, 2)}` : ""}{nodeRec.error.stack ? `\n\n${nodeRec.error.stack}` : ""}</pre>}
                 <Tabs defaultValue="output">
                   <TabsList><TabsTrigger value="input">Input</TabsTrigger><TabsTrigger value="output">Output</TabsTrigger></TabsList>
-                  <TabsContent value="input" className="mt-3">{(nodeRec.input ?? []).map((p: unknown[], i: number) => <DataView key={i} items={p} />)}{!nodeRec.input?.length && <p className="text-xs text-muted-foreground">No input</p>}</TabsContent>
-                  <TabsContent value="output" className="mt-3">{(nodeRec.output ?? []).map((p: unknown[], i: number) => <div key={i} className="mb-2">{nodeRec.output.length > 1 && <div className="mb-1 text-[11px] font-medium">Output {i + 1}</div>}<DataView items={p} /></div>)}{!nodeRec.output?.length && <p className="text-xs text-muted-foreground">No output</p>}</TabsContent>
+                  <TabsContent value="input" className="mt-3">{asPorts(nodeRec.input).map((p, i) => <DataView key={i} items={p} />)}{!asPorts(nodeRec.input).length && <p className="text-xs text-muted-foreground">No input</p>}</TabsContent>
+                  <TabsContent value="output" className="mt-3">{asPorts(nodeRec.output).map((p, i, all) => <div key={i} className="mb-2">{all.length > 1 && <div className="mb-1 text-[11px] font-medium">Output {i + 1}</div>}<DataView items={p} /></div>)}{!asPorts(nodeRec.output).length && <p className="text-xs text-muted-foreground">No output</p>}</TabsContent>
                 </Tabs>
               </CardContent>
             </>

@@ -40,6 +40,7 @@ export interface ParamField {
     | "cron"
     | "timezone"
     | "credential"
+    | "model"
     | "list";
   description?: string;
   placeholder?: string;
@@ -51,6 +52,12 @@ export interface ParamField {
   /** Whether {{ expressions }} are allowed (default true for string-like fields). */
   expressions?: boolean;
   credentialTypes?: string[];
+  /** type "model": what the model is for, and where the provider comes from. */
+  modelPurpose?: "chat" | "embedding" | "image";
+  /** Fixed provider for the model list (e.g. Claude Chat). */
+  modelProvider?: string;
+  /** Name of the field that holds the provider (e.g. "provider"). */
+  providerField?: string;
 }
 
 export interface ValidationIssue {
@@ -116,6 +123,11 @@ export interface ExecutionContext {
   hasCredential(slot?: string): boolean;
   /** SSRF-protected HTTP client. */
   http(url: string, options?: HttpRequestOptions): Promise<HttpResponse>;
+  /**
+   * Store binary output (generated images, downloads) and get a signed, shareable URL.
+   * Prefer this over putting large base64 strings in item JSON.
+   */
+  saveFile(data: Uint8Array, options: { name: string; mimeType: string }): Promise<StoredFileRef>;
   /** Record AI token usage for billing/quotas. */
   reportAiUsage(usage: AiUsage): void;
   /** Mutable per-workflow persistent state (e.g. polling cursors). */
@@ -126,6 +138,14 @@ export interface ExecutionContext {
   signal: AbortSignal;
   /** Read-only: has this node been resumed after a wait? */
   resumed: boolean;
+}
+
+export interface StoredFileRef {
+  id: string;
+  url: string;
+  name: string;
+  mimeType: string;
+  size: number;
 }
 
 export interface WaitInstruction {

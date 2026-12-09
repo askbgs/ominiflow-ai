@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect, Switch, Textarea } from "@/components/ui/input";
 import { CredentialDialog } from "@/features/credentials/credential-dialog";
@@ -110,15 +110,72 @@ function CredentialField({ field, value, onChange, nodeId }: { field: ParamField
   const nodeType = useEditor((s) => (s.nodes.find((n) => n.id === nodeId)?.data as { type?: string } | undefined)?.type ?? "");
   const q = useQuery({ queryKey: ["credentials", ws.id], queryFn: () => api(path("/credentials")) });
   const [open, setOpen] = useState(false);
+  const updateConfig = useEditor((s) => s.updateConfig);
+  const hasProviderSelect = useEditor((s) => Boolean(s.catalog.get(nodeType)?.fields.some((f) => f.name === "provider" && f.type === "select")));
   const options = (q.data?.credentials ?? []).filter((c: any) => !field.credentialTypes?.length || field.credentialTypes.includes(c.type));
+  const pick = (id: string | undefined, list = options) => {
+    onChange(id);
+    // Picking an OpenAI/Anthropic/Gemini key switches the node's provider to match, so the model list follows.
+    const t = id ? list.find((c: any) => c.id === id)?.type : undefined;
+    if (t && PROVIDER_FOR_CRED[t] && hasProviderSelect) updateConfig(nodeId, "provider", PROVIDER_FOR_CRED[t]);
+  };
   return (
     <div className="flex gap-2">
-      <NativeSelect value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)}>
+      <NativeSelect value={value ?? ""} onChange={(e) => pick(e.target.value || undefined)}>
         <option value="">{field.required ? "Select a credential…" : "None"}</option>
         {options.map((c: any) => <option key={c.id} value={c.id}>{c.name} ({c.type})</option>)}
       </NativeSelect>
       {can("EDITOR") && <Button variant="outline" size="icon" onClick={() => setOpen(true)} title="New credential"><Plus /></Button>}
-      {open && <CredentialDialog open onOpenChange={setOpen} allowedTypes={field.credentialTypes} googleServices={GOOGLE_SERVICE_BY_NODE[nodeType]} onSaved={(c) => { q.refetch(); onChange(c.id); }} />}
+      {open && <CredentialDialog open onOpenChange={setOpen} allowedTypes={field.credentialTypes} googleServices={GOOGLE_SERVICE_BY_NODE[nodeType]} onSaved={(c: any) => { q.refetch(); pick(c.id, [...options, c]); }} />}
+    </div>
+  );
+}
+
+const PROVIDER_FOR_CRED: Record<string, string> = { openaiApi: "openai", anthropicApi: "anthropic", geminiApi: "gemini" };
+const CUSTOM = "__custom__";
+
+/** Model dropdown: loads the models the selected credential (or the platform key) can use. */
+function ModelField({ field, value, config, credentialId, onChange }: { field: ParamField; value: unknown; config: Record<string, unknown>; credentialId?: string; onChange: (v: unknown) => void }) {
+  const { path, ws } = useWorkspace();
+  const creds = useQuery({ queryKey: ["credentials", ws.id], queryFn: () => api(path("/credentials")) });
+  const credType = credentialId ? (creds.data?.credentials ?? []).find((c: any) => c.id === credentialId)?.type : undefined;
+  const provider = (credType && PROVIDER_FOR_CRED[credType]) || field.modelProvider || String(config[field.providerField ?? "provider"] ?? "openai");
+  const purpose = field.modelPurpose ?? "chat";
+  const waitingForCred = Boolean(credentialId) && !creds.data;
+  const q = useQuery({
+    queryKey: ["ai-models", ws.id, provider, purpose, credentialId ?? "platform"],
+    queryFn: ({ signal }) => api<{ models: { id: string; label: string }[]; defaultModel: string | null }>(path("/ai/models"), { body: { provider, purpose, credentialId }, signal }),
+    enabled: !waitingForCred,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const current = value === undefined || value === null ? "" : String(value);
+  const models = q.data?.models ?? [];
+  const known = current === "" || models.some((m) => m.id === current);
+  const [custom, setCustom] = useState(false);
+  const showCustom = custom || (!known && !q.isLoading);
+  const refresh = async () => {
+    await api(path("/ai/models"), { body: { provider, purpose, credentialId, refresh: true } }).catch(() => undefined);
+    q.refetch();
+  };
+  return (
+    <div className="space-y-1.5" data-testid="model-field">
+      <div className="flex gap-2">
+        <NativeSelect aria-label={field.label} value={showCustom ? CUSTOM : current} disabled={q.isLoading} onChange={(e) => {
+          if (e.target.value === CUSTOM) { setCustom(true); return; }
+          setCustom(false);
+          onChange(e.target.value || undefined);
+        }}>
+          <option value="">{q.isLoading ? "Loading models…" : `Default${q.data?.defaultModel ? ` (${q.data.defaultModel})` : ""}`}</option>
+          {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          <option value={CUSTOM}>Other (type a model ID)…</option>
+        </NativeSelect>
+        <Button variant="outline" size="icon" title="Reload models" onClick={refresh} disabled={q.isFetching}>{q.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />}</Button>
+      </div>
+      {showCustom && <Input className="font-mono" placeholder="model id, e.g. gpt-4o-mini" value={current} onChange={(e) => onChange(e.target.value || undefined)} />}
+      {q.error && <div className="text-[11px] text-destructive">Couldn&apos;t load models: {(q.error as Error).message}. You can still type a model ID.</div>}
+      {!q.error && q.data && !models.length && <div className="text-[11px] text-muted-foreground">No {purpose} models returned for this key.</div>}
+      {!q.error && q.data && <div className="text-[11px] text-muted-foreground">{provider} · {credentialId ? "from the selected credential" : "platform key"} · {models.length} models</div>}
     </div>
   );
 }
@@ -158,6 +215,8 @@ export function ParamInput({ nodeId, field, value, config, onChange, credentials
   switch (field.type) {
     case "credential":
       return <Field label={label} hint={hint}><CredentialField field={field} nodeId={nodeId} value={credentials?.[field.name]} onChange={(id) => onCredential(field.name, id)} /></Field>;
+    case "model":
+      return <Field label={label} hint={hint}><ModelField field={field} value={value} config={config} credentialId={credentials?.credential} onChange={onChange} /></Field>;
     case "boolean":
       return <div className="flex items-center justify-between gap-3"><span className="text-xs font-medium text-foreground/80">{field.label}</span><Switch checked={Boolean(value ?? field.default)} onCheckedChange={onChange} /></div>;
     case "select":

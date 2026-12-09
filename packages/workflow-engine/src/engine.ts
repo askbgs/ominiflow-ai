@@ -6,6 +6,7 @@ import {
   type HttpResponse,
   type Item,
   type NodeOutput,
+  type StoredFileRef,
   type WebhookResponseInstruction,
 } from "@ominiflow/node-sdk";
 import { portIndex, type WorkflowDefinition, type WorkflowNode } from "./definition";
@@ -47,6 +48,7 @@ export interface EngineServices {
   getCredential(node: WorkflowNode, slot: string): Promise<Record<string, unknown>>;
   http(url: string, options: HttpRequestOptions & { signal?: AbortSignal }): Promise<HttpResponse>;
   reportAiUsage?(nodeId: string, usage: AiUsage): void;
+  saveFile?(nodeId: string, data: Uint8Array, options: { name: string; mimeType: string }): Promise<StoredFileRef>;
   staticData?: Record<string, unknown>;
 }
 
@@ -256,6 +258,10 @@ export async function runWorkflow(opts: RunOptions): Promise<RunResult> {
           hasCredential: (slot = "credential") => Boolean(node.credentials?.[slot]),
           http: (url, o) => services.http(url, { ...o, signal: ac.signal }),
           reportAiUsage: (u) => services.reportAiUsage?.(node.id, u),
+          saveFile: async (data, o) => {
+            if (!services.saveFile) throw new NodeOperationError("File storage is not available in this environment");
+            return services.saveFile(node.id, data, o);
+          },
           staticData: services.staticData ?? {},
           trigger: opts.triggerPayload ?? null,
           log: {
