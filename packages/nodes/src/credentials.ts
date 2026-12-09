@@ -2,6 +2,21 @@ import { z } from "zod";
 import type { CredentialTypeDefinition } from "@ominiflow/node-sdk";
 import { safeFetch } from "@ominiflow/shared";
 import { testDbConnection } from "./db/driver";
+import { googleAccessToken, scopesFor } from "./google/auth";
+
+const googleHttp = (url: string, o: any = {}) => safeFetch(url, { ...o, timeoutMs: 15_000 });
+
+async function testGoogle(d: Record<string, unknown>, type: string) {
+  try {
+    const token = await googleAccessToken({ ...(d as object), __type: type }, googleHttp, scopesFor(["drive"]).filter((s) => s.startsWith("https")));
+    if (type === "googleServiceAccount") return { ok: true, message: "Service account authenticated with Google" };
+    const r = await safeFetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { authorization: `Bearer ${token}` }, timeoutMs: 10_000 });
+    const email = r.status === 200 ? JSON.parse(r.bodyText).email : null;
+    return { ok: true, message: email ? `Connected as ${email}` : "Connected to Google" };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+}
 
 export const credentialTypes: CredentialTypeDefinition[] = [
   {
@@ -120,6 +135,47 @@ export const credentialTypes: CredentialTypeDefinition[] = [
     fields: [{ name: "apiKey", label: "API key", secret: true, required: true }],
     schema: z.object({ apiKey: z.string().min(10) }),
     test: (d) => testAi("https://generativelanguage.googleapis.com/v1beta/models", { "x-goog-api-key": String(d.apiKey) }),
+  },
+  {
+    type: "googleOAuth2",
+    name: "Google (Sign in with Google)",
+    description: "Connect a Google account for Sheets, Drive, Gmail and Calendar. Created with the Sign in with Google button.",
+    fields: [
+      { name: "email", label: "Google account" },
+      { name: "scopes", label: "Granted scopes" },
+      { name: "refreshToken", label: "Refresh token", secret: true },
+      { name: "clientId", label: "Custom OAuth client ID (optional)" },
+      { name: "clientSecret", label: "Custom OAuth client secret (optional)", secret: true },
+    ],
+    schema: z.object({
+      refreshToken: z.string().min(10, "Use Sign in with Google to connect this credential"),
+      email: z.string().optional(),
+      scopes: z.string().optional(),
+      clientId: z.string().optional(),
+      clientSecret: z.string().optional(),
+    }),
+    test: (d) => testGoogle(d, "googleOAuth2"),
+  },
+  {
+    type: "googleServiceAccount",
+    name: "Google Service Account",
+    description: "Server-to-server access with a service account key (share files with the service account's email). Optional domain-wide delegation.",
+    fields: [
+      { name: "serviceAccountJson", label: "Service account key (JSON)", type: "text", secret: true, required: true },
+      { name: "impersonateEmail", label: "Impersonate user (domain-wide delegation, optional)" },
+    ],
+    schema: z.object({
+      serviceAccountJson: z.string().refine((s) => {
+        try {
+          const j = JSON.parse(s);
+          return Boolean(j.client_email && j.private_key);
+        } catch {
+          return false;
+        }
+      }, "Paste the full JSON key file (it must contain client_email and private_key)"),
+      impersonateEmail: z.string().email().optional().or(z.literal("")),
+    }),
+    test: (d) => testGoogle(d, "googleServiceAccount"),
   },
   {
     type: "telegramBot",

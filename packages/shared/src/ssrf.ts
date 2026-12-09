@@ -111,11 +111,12 @@ export function assertSafeUrl(raw: string): URL {
 export interface SafeFetchOptions {
   method?: string;
   headers?: Record<string, string>;
-  body?: string | Buffer;
+  body?: string | Uint8Array;
   timeoutMs?: number;
   maxRedirects?: number;
   maxResponseBytes?: number;
   signal?: AbortSignal;
+  responseEncoding?: "utf8" | "base64";
 }
 
 export interface SafeFetchResponse {
@@ -153,7 +154,7 @@ function requestOnce(
   url: URL,
   method: string,
   headers: Record<string, string>,
-  body: string | Buffer | undefined,
+  body: string | Uint8Array | undefined,
   opts: SafeFetchOptions,
 ): Promise<Omit<SafeFetchResponse, "url">> {
   const timeoutMs = opts.timeoutMs ?? 30_000;
@@ -183,7 +184,7 @@ function requestOnce(
         res.on("end", () => {
           const h: Record<string, string> = {};
           for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) h[k] = Array.isArray(v) ? v.join(", ") : v;
-          resolve({ status: res.statusCode ?? 0, headers: h, bodyText: Buffer.concat(chunks).toString("utf8") });
+          resolve({ status: res.statusCode ?? 0, headers: h, bodyText: Buffer.concat(chunks).toString(opts.responseEncoding ?? "utf8") });
         });
         res.on("error", reject);
       },

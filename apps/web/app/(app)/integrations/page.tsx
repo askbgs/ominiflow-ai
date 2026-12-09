@@ -16,7 +16,7 @@ export default function Integrations() {
   const qc = useQueryClient();
   const integrations = useQuery({ queryKey: ["integrations", ws.id], queryFn: () => api(path("/integrations")) });
   const creds = useQuery({ queryKey: ["credentials", ws.id], queryFn: () => api(path("/credentials")) });
-  const [dialog, setDialog] = useState<{ types?: string[]; existing?: any } | null>(null);
+  const [dialog, setDialog] = useState<{ types?: string[]; existing?: any; googleServices?: string[] } | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["credentials", ws.id] }); qc.invalidateQueries({ queryKey: ["integrations", ws.id] }); };
   return (
@@ -34,7 +34,7 @@ export default function Integrations() {
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5">{i.nodes.map((n: any) => <Badge key={n.type} tone="default">{n.name}</Badge>)}</div>
-            {can("EDITOR") && i.credentialTypes.length > 0 && <Button variant="outline" size="sm" className="mt-4 self-start" onClick={() => setDialog({ types: i.credentialTypes })}><Zap /> Connect</Button>}
+            {can("EDITOR") && i.credentialTypes.length > 0 && <Button variant="outline" size="sm" className="mt-4 self-start" onClick={() => setDialog({ types: i.credentialTypes, googleServices: i.googleServices })}><Zap /> Connect</Button>}
           </Card>
         ))}
       </div>
@@ -70,7 +70,7 @@ export default function Integrations() {
           )}
         </CardContent>
       </Card>
-      {dialog && <CredentialDialog open onOpenChange={(o) => !o && setDialog(null)} allowedTypes={dialog.types} existing={dialog.existing} onSaved={refresh} />}
+      {dialog && <CredentialDialog open onOpenChange={(o) => !o && setDialog(null)} allowedTypes={dialog.types} existing={dialog.existing} googleServices={dialog.googleServices} onSaved={refresh} />}
     </>
   );
 }

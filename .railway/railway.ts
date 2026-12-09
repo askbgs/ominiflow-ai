@@ -4,7 +4,8 @@
  *
  * Before the first apply, set these as Railway variables (they are preserved, never stored here):
  *   AUTH_SECRET, CREDENTIAL_ENCRYPTION_KEY, APP_URL, WEBHOOK_BASE_URL
- *   and optionally ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY, SMTP_URL, EMAIL_FROM
+ *   and optionally ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY, SMTP_URL, EMAIL_FROM,
+ *   GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (Google integrations)
  */
 import { defineRailway, github, postgres, project, redis, service, preserve } from "railway/iac";
 
@@ -27,6 +28,9 @@ export default defineRailway(() => {
     OPENAI_API_KEY: preserve(),
     GEMINI_API_KEY: preserve(),
     SMTP_URL: preserve(),
+    // Google Sheets / Drive / Gmail / Calendar (see docs/google-setup.md) — needed by web AND worker
+    GOOGLE_CLIENT_ID: preserve(),
+    GOOGLE_CLIENT_SECRET: preserve(),
     EMAIL_FROM: preserve(),
     EXECUTION_DATA_RETENTION_DAYS: "30",
   };

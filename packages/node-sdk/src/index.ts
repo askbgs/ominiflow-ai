@@ -14,6 +14,7 @@ export type NodeCategory =
   | "api"
   | "database"
   | "ai"
+  | "apps"
   | "utility";
 
 export interface PortDefinition {
@@ -78,10 +79,13 @@ export interface AiUsage {
 export interface HttpRequestOptions {
   method?: string;
   headers?: Record<string, string>;
-  body?: string | URLSearchParams | FormData;
+  /** String or raw bytes (e.g. multipart file uploads). */
+  body?: string | Uint8Array;
   timeoutMs?: number;
   maxRedirects?: number;
   maxResponseBytes?: number;
+  /** "base64" returns binary response bodies safely (file downloads). Default "utf8". */
+  responseEncoding?: "utf8" | "base64";
 }
 
 export interface HttpResponse {
@@ -181,6 +185,8 @@ export interface PollContext {
   staticData: Record<string, unknown>;
   log: NodeLogger;
   signal: AbortSignal;
+  /** SSRF-protected HTTP client (same as ExecutionContext.http). */
+  http(url: string, options?: HttpRequestOptions): Promise<HttpResponse>;
 }
 
 export type TriggerKind = "manual" | "webhook" | "schedule" | "form" | "polling" | "email";

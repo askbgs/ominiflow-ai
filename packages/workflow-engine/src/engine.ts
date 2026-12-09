@@ -200,6 +200,11 @@ export async function runWorkflow(opts: RunOptions): Promise<RunResult> {
     }
 
     await hooks.onNodeStart?.(node, inputs);
+    // Field defaults apply to any field the stored config leaves out (AI-generated, imported, older workflows).
+    const config: Record<string, unknown> = { ...node.config };
+    for (const f of nd.fields) {
+      if (f.default !== undefined && f.type !== "credential" && config[f.name] === undefined) config[f.name] = structuredClone(f.default);
+    }
     const refs = nodeRefs();
     const scopeFor = (i: number) => {
       const item = items[i] ?? items[0];
@@ -240,8 +245,8 @@ export async function runWorkflow(opts: RunOptions): Promise<RunResult> {
           node: { id: node.id, name: node.name, type: node.type },
           inputs,
           items,
-          rawConfig: node.config,
-          param: <T,>(name: string, itemIndex = 0) => resolveDeep(node.config[name], scopeFor(itemIndex)) as T,
+          rawConfig: config,
+          param: <T,>(name: string, itemIndex = 0) => resolveDeep(config[name], scopeFor(itemIndex)) as T,
           evaluate: (expr: string, itemIndex = 0) => resolveTemplate(expr, scopeFor(itemIndex)),
           getCredential: async <T,>(slot = "credential") => {
             const data = await services.getCredential(node, slot);

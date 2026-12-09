@@ -16,6 +16,7 @@
 | SQL | identifiers validated + quoted, values always bound parameters, `{{ }}` rejected inside raw SQL text, UPDATE/DELETE require WHERE |
 | Webhooks | unguessable paths, optional header secret or HMAC-SHA256 signature (constant-time compare), 1 MB body limit, method checks, rate limits, async by default |
 | Headers | CSP, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy, HSTS (prod) |
+| Google OAuth | single-use `state` (random, encrypted in Redis, 10-min TTL) bound to the user and workspace; the callback requires the same signed-in user with editor access; refresh tokens stored only in the encrypted vault; `prompt=consent` + `access_type=offline` |
 | Audit | `AuditLog` for auth, members, credentials, publishing, activation, billing |
 | Data retention | executions older than `EXECUTION_DATA_RETENTION_DAYS` pruned daily; large payloads truncated |
 

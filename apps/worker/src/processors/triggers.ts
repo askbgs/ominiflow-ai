@@ -2,7 +2,7 @@ import { prisma } from "@ominiflow/database";
 import { createExecution, loadCredentialData, nextRuns } from "@ominiflow/core";
 import { getRegistry } from "@ominiflow/nodes";
 import { redis, type TriggerJob } from "@ominiflow/queue";
-import { createLogger } from "@ominiflow/shared";
+import { createLogger, safeFetch } from "@ominiflow/shared";
 import { workflowDefinitionSchema } from "@ominiflow/workflow-engine";
 
 const log = createLogger("worker.triggers");
@@ -68,6 +68,7 @@ async function runPoll(workflowId: string, nodeId: string) {
         config: node.config,
         staticData,
         signal: ac.signal,
+        http: (url, o = {}) => safeFetch(url, { ...o, signal: ac.signal }),
         log: { info: (m) => log.info(m, { workflowId }), warn: (m) => log.warn(m, { workflowId }), error: (m) => log.error(m, { workflowId }) },
         getCredential: async (slot = "credential") => {
           const id = node.credentials?.[slot];

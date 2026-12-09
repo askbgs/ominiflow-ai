@@ -114,7 +114,7 @@ export async function processExecution(job: ExecutionJob): Promise<void> {
           secrets.push(...secretStrings(data));
           return data;
         },
-        http: (url, o) => safeFetch(url, { method: o.method, headers: o.headers, body: o.body as string | undefined, timeoutMs: o.timeoutMs, maxRedirects: o.maxRedirects, maxResponseBytes: o.maxResponseBytes, signal: o.signal }),
+        http: (url, o) => safeFetch(url, { method: o.method, headers: o.headers, body: o.body, timeoutMs: o.timeoutMs, maxRedirects: o.maxRedirects, maxResponseBytes: o.maxResponseBytes, responseEncoding: o.responseEncoding, signal: o.signal }),
         reportAiUsage(nodeId, u) {
           aiTokens += u.inputTokens + u.outputTokens;
           recordUsage(exe.workspaceId, "AI_TOKENS", u.inputTokens + u.outputTokens, exe.id, { nodeId, provider: u.provider, model: u.model }).catch(() => undefined);

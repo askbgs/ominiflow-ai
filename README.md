@@ -2,7 +2,8 @@
 
 **Design. Automate. Orchestrate.** — an AI-powered visual workflow automation platform (n8n / Make / Zapier class) built as a multi-tenant SaaS.
 
-- Visual editor (React Flow) with 50 built-in nodes: triggers, branching, merge, loops, batches, persistent waits, data transforms, HTTP/REST/GraphQL, PostgreSQL/MySQL/Oracle, and AI (OpenAI, Claude, Gemini, agents)
+- Visual editor (React Flow) with 57 built-in nodes: triggers, branching, merge, loops, batches, persistent waits, data transforms, HTTP/REST/GraphQL, PostgreSQL/MySQL/Oracle, AI (OpenAI, Claude, Gemini, agents), and Google Sheets, Drive, Gmail and Calendar
+- "Sign in with Google" (OAuth) or service-account connections — setup in [docs/google-setup.md](docs/google-setup.md)
 - Background execution on BullMQ workers with retries, timeouts, cancellation, crash-resume and live monitoring
 - AI assistant that turns plain language into a **validated** workflow you review before running
 - Webhooks, hosted forms, cron schedules in any timezone (default Asia/Colombo), database polling
@@ -66,6 +67,8 @@ For local testing of HTTP/database nodes against `localhost`, set `ALLOW_PRIVATE
 | `AI_DEFAULT_PROVIDER` |  | `anthropic` \| `openai` \| `gemini` |
 | `ANTHROPIC_MODEL` / `OPENAI_MODEL` / `GEMINI_MODEL` |  | Default models |
 | `SMTP_URL`, `EMAIL_FROM` |  | Outgoing email; without SMTP, emails are written to the web log |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |  | Google OAuth client for "Sign in with Google" — set on web **and** worker ([setup](docs/google-setup.md)) |
+| `OPENAI_BASE_URL` |  | Any OpenAI-compatible endpoint (OpenRouter, Azure, local gateway) |
 | `WORKER_CONCURRENCY` |  | Parallel executions per worker (default 5) |
 | `EXECUTION_TIMEOUT_MS` |  | Max run time (default 900000) |
 | `EXECUTION_DATA_RETENTION_DAYS` |  | Execution history retention (default 30) |
@@ -76,10 +79,12 @@ For local testing of HTTP/database nodes against `localhost`, set `ALLOW_PRIVATE
 ## Testing
 
 ```bash
-pnpm test                     # unit: engine, expressions, security, AI (40 tests)
+pnpm test                     # unit: engine, expressions, security, AI, Google (54 tests)
 pnpm test:integration         # Postgres + Redis + BullMQ (8 tests)
 pnpm smoke                    # HTTP end-to-end against running web + worker
-PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e   # browser journey (register → build → run → publish → webhook)
+PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e   # browser journeys (build/run/publish, forms, menus, theme)
+# AI + Google sign-in browser tests use stand-in providers — see the header of
+# tests/e2e/ai-assistant.spec.ts and tests/e2e/google-connect.spec.ts
 pnpm typecheck && pnpm lint
 ```
 
@@ -100,3 +105,6 @@ Railway via Infrastructure as Code (`.railway/railway.ts`): Postgres, Redis, `we
 | Cross-site request blocked (403) | `APP_URL` must match the host you open the app on |
 | Webhook returns 404 "not active" | Publish **and** activate the workflow; test URLs only work while "Listen for test event" is on |
 | AI panel says no provider configured | Set at least one `*_API_KEY` on the web service |
+| "Google sign-in isn't set up on this server" | Set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` ([guide](docs/google-setup.md)) |
+| Google `redirect_uri_mismatch` | The OAuth client's redirect URI must be exactly `APP_URL` + `/api/oauth/google/callback` |
+| Google nodes fail after ~7 days | OAuth app is in Testing mode — publish it in Google Cloud Console, then reconnect |

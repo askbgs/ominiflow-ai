@@ -20,6 +20,34 @@ const e = (source: string, target: string, sourceHandle = "out-0", targetHandle 
 
 export const TEMPLATES: TemplateSeed[] = [
   {
+    slug: "form-to-google-sheets",
+    name: "Form submissions → Google Sheets",
+    description: "Hosted lead form that appends every submission to a Google Sheet and emails a confirmation through Gmail.",
+    category: "Business automation",
+    definition: {
+      nodes: [
+        n("f", "trigger.form", "Lead form", 80, 200, { title: "Get in touch", formFields: [{ label: "Name", name: "name", type: "text", required: true }, { label: "Email", name: "email", type: "email", required: true }, { label: "Message", name: "message", type: "textarea", required: false }], successMessage: "Thanks! We'll reply soon." }),
+        n("s", "google.sheets", "Add to sheet", 360, 200, { operation: "append", spreadsheet: "PASTE_YOUR_SHEET_URL", sheet: "Leads", headerRow: 1, createHeaders: true }),
+        n("g", "google.gmail", "Confirm by email", 640, 200, { operation: "send", to: "{{ $json.email }}", subject: "We received your message", bodyType: "text", body: "Hi {{ $json.name }},\n\nThanks for contacting us — we'll get back to you shortly." }),
+      ],
+      edges: [e("f", "s"), e("s", "g")],
+    },
+  },
+  {
+    slug: "gmail-ai-to-sheets",
+    name: "Summarize new emails into Google Sheets",
+    description: "When an email arrives in Gmail, summarize it with AI and log sender, subject and summary to a Google Sheet.",
+    category: "Email automation",
+    definition: {
+      nodes: [
+        n("t", "google.gmailTrigger", "New email", 80, 200, { query: "in:inbox -category:promotions", intervalMinutes: 2 }),
+        n("a", "ai.summarize", "Summarize", 360, 200, { provider: "anthropic", text: "{{ $json.subject }}\n\n{{ $json.text }}", style: "tldr", maxWords: 50, outputField: "summary" }),
+        n("s", "google.sheets", "Log email", 640, 200, { operation: "append", spreadsheet: "PASTE_YOUR_SHEET_URL", sheet: "Inbox log", columns: [{ key: "Date", value: "{{ $json.date }}" }, { key: "From", value: "{{ $json.from }}" }, { key: "Subject", value: "{{ $json.subject }}" }, { key: "Summary", value: "{{ $json.summary }}" }] }),
+      ],
+      edges: [e("t", "a"), e("a", "s")],
+    },
+  },
+  {
     slug: "ai-daily-news-digest",
     name: "Daily AI news digest",
     description: "Every morning, fetch an RSS feed, summarize the top stories with Claude and post the digest to Telegram.",

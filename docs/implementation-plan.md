@@ -12,6 +12,7 @@ Status legend: ✅ implemented and tested · 🟡 implemented, not verified agai
 | 6 | AI provider abstraction, AI nodes, AI workflow generator, assistant panel | 🟡 | unit (fake provider); not run against live provider APIs |
 | 7 | Credential vault, integrations page, additional nodes, templates | ✅ (MySQL/Oracle 🟡) | unit + integration |
 | 8 | Tenant isolation, billing foundation, team management, usage limits | ✅ | integration + smoke |
+| 7b | Google Sheets, Drive, Gmail, Calendar nodes + polling triggers; Sign in with Google (OAuth authorization-code flow) and service accounts | 🟡 | unit (simulated Google API) + Playwright (stand-in OAuth server); not yet run against real Google |
 | 9 | Test suite, security hardening, Railway deployment config | ✅ / 🟡 (IaC not applied to a live Railway project) | — |
 
 ## Editor feature checklist
@@ -25,7 +26,8 @@ Status legend: ✅ implemented and tested · 🟡 implemented, not verified agai
 - **MySQL / Oracle** nodes — implemented (mysql2, node-oracledb thin mode) but only PostgreSQL was tested live.
 - **Email trigger** — receives inbound-email webhooks (Mailgun/SendGrid/Postmark); IMAP polling is not implemented.
 - **Loops** — graphs are acyclic; iteration is done with Loop Over Items / Split in Batches (downstream nodes run per item). Cyclic "loop back" edges are not supported yet.
-- **OAuth2** — static tokens plus client-credentials / refresh-token renewal; the interactive authorization-code redirect flow is not implemented.
+- **OAuth2** — Google has the full "Sign in with Google" flow; the generic OAuth2 credential still supports static tokens plus client-credentials / refresh-token renewal only.
+- **Google** — verified against a simulated Google API and a stand-in OAuth server, not live Google. Refreshed access tokens are cached per worker process (not persisted).
 - **Billing** — plans, quotas, usage metering and a `BillingProvider` interface with a "manual" provider; Stripe checkout/webhooks are not implemented.
 - **Master-key rotation** — per-credential rotation works; re-encrypting all credentials under a new `CREDENTIAL_ENCRYPTION_KEY` (`keyVersion`) needs a migration script.
 - **Email verification** is prompted but not required to sign in.

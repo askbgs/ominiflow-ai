@@ -11,6 +11,7 @@ import type { CatalogNode } from "./types";
 const CATEGORIES: { key: string; label: string }[] = [
   { key: "trigger", label: "Triggers" },
   { key: "ai", label: "AI" },
+  { key: "apps", label: "Apps (Google)" },
   { key: "logic", label: "Flow & logic" },
   { key: "data", label: "Data transformation" },
   { key: "api", label: "HTTP & APIs" },

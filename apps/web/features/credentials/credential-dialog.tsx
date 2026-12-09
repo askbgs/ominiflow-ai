@@ -7,14 +7,17 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { api, errorMessages } from "@/lib/client/api";
 import { useWorkspace } from "@/lib/client/session";
+import { GoogleConnect } from "./google-connect";
 
 export interface CredentialTypeInfo { type: string; name: string; description: string; fields: { name: string; label: string; secret?: boolean; required?: boolean; type?: string; options?: string[]; default?: string }[]; testable: boolean }
 
 /** Create or rotate a credential. Secrets are write-only: existing values are never sent back to the browser. */
-export function CredentialDialog({ open, onOpenChange, allowedTypes, existing, onSaved }: {
+export function CredentialDialog({ open, onOpenChange, allowedTypes, existing, onSaved, googleServices }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   allowedTypes?: string[];
+  /** Pre-ticked Google services when connecting a Google account. */
+  googleServices?: string[];
   existing?: { id: string; name: string; type: string; maskedPreview: Record<string, string> } | null;
   onSaved?: (cred: { id: string; name: string; type: string }) => void;
 }) {
@@ -70,8 +73,19 @@ export function CredentialDialog({ open, onOpenChange, allowedTypes, existing, o
             </Field>
           )}
           {def && <p className="text-xs text-muted-foreground">{def.description}</p>}
-          <Field label="Name"><Input value={name} placeholder={def?.name} onChange={(e) => setName(e.target.value)} /></Field>
-          {def?.fields.map((f) => (
+          <Field label="Name"><Input value={name} placeholder={def?.type === "googleOAuth2" ? "Automatic (Google + account email)" : def?.name} onChange={(e) => setName(e.target.value)} /></Field>
+          {def?.type === "googleOAuth2" && (
+            <>
+              {existing && <p className="text-xs text-muted-foreground">Connected as <b>{existing.maskedPreview.email || "unknown"}</b>. Reconnect to change permissions or account.</p>}
+              <GoogleConnect name={name} existingId={existing?.id} defaultServices={googleServices}
+                onConnected={async (c) => {
+                  if (existing && name && name !== existing.name) await api(path(`/credentials/${existing.id}`), { method: "PATCH", body: { name } }).catch(() => undefined);
+                  onSaved?.(c);
+                  onOpenChange(false);
+                }} />
+            </>
+          )}
+          {def?.type !== "googleOAuth2" && def?.fields.map((f) => (
             <Field key={f.name} label={`${f.label}${f.required && !existing ? " *" : ""}`} hint={existing && f.secret ? `Current: ${existing.maskedPreview[f.name] ?? "not set"} — leave empty to keep` : undefined}>
               {f.type === "select" ? (
                 <NativeSelect value={data[f.name] ?? existing?.maskedPreview[f.name] ?? f.default ?? ""} onChange={(e) => setData((d) => ({ ...d, [f.name]: e.target.value }))}>
@@ -86,10 +100,10 @@ export function CredentialDialog({ open, onOpenChange, allowedTypes, existing, o
             </Field>
           ))}
           {result && <div className={`rounded-lg p-3 text-sm ${result.ok ? "bg-emerald-500/10 text-emerald-700" : "bg-destructive/10 text-destructive"}`}>{result.message}</div>}
-          <div className="flex justify-end gap-2 pt-2">
+          {def?.type !== "googleOAuth2" && <div className="flex justify-end gap-2 pt-2">
             {def?.testable && <Button type="button" variant="outline" loading={busy === "test"} onClick={() => save(true)}>Test & save</Button>}
             <Button type="submit" loading={busy === "save"}>{existing ? "Update" : "Save"}</Button>
-          </div>
+          </div>}
         </form>
       </DialogContent>
     </Dialog>

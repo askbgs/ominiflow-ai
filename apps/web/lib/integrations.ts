@@ -1,5 +1,14 @@
 /** Integration directory shown on the Integrations page. Each entry maps to real nodes + credential types. */
-export const INTEGRATIONS = [
+const GOOGLE = ["googleOAuth2", "googleServiceAccount"];
+
+export const INTEGRATIONS: {
+  key: string; name: string; description: string; icon: string; color: string;
+  credentialTypes: string[]; nodeTypes: string[]; googleServices?: string[];
+}[] = [
+  { key: "google-sheets", name: "Google Sheets", description: "Read, look up, append, update and delete rows; trigger on new rows.", icon: "Sheet", color: "#0f9d58", credentialTypes: GOOGLE, nodeTypes: ["google.sheets", "google.sheetsTrigger"], googleServices: ["sheets"] },
+  { key: "google-drive", name: "Google Drive", description: "Search, upload, download, share and organise files; trigger on new files.", icon: "HardDrive", color: "#4285f4", credentialTypes: GOOGLE, nodeTypes: ["google.drive", "google.driveTrigger"], googleServices: ["drive"] },
+  { key: "gmail", name: "Gmail", description: "Send emails, search and read messages; trigger on new email.", icon: "Mail", color: "#ea4335", credentialTypes: GOOGLE, nodeTypes: ["google.gmail", "google.gmailTrigger"], googleServices: ["gmail"] },
+  { key: "google-calendar", name: "Google Calendar", description: "Create, list, update and delete events, with Google Meet links.", icon: "CalendarDays", color: "#1a73e8", credentialTypes: GOOGLE, nodeTypes: ["google.calendar"], googleServices: ["calendar"] },
   { key: "http", name: "HTTP / REST APIs", description: "Call any REST or GraphQL API with API key, bearer, basic, OAuth2 or custom auth.", icon: "Globe", color: "#0ea5e9", credentialTypes: ["apiKey", "bearerToken", "basicAuth", "oauth2", "customAuth"], nodeTypes: ["http.request", "http.rest", "http.graphql"] },
   { key: "postgres", name: "PostgreSQL", description: "Select, insert, update, delete and run parameterized SQL.", icon: "Database", color: "#336791", credentialTypes: ["databaseConnection"], nodeTypes: ["db.postgres", "trigger.dbPolling"] },
   { key: "mysql", name: "MySQL", description: "Query MySQL / MariaDB databases securely.", icon: "Database", color: "#00758f", credentialTypes: ["databaseConnection"], nodeTypes: ["db.mysql"] },

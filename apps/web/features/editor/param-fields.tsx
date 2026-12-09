@@ -8,6 +8,7 @@ import { CredentialDialog } from "@/features/credentials/credential-dialog";
 import { api } from "@/lib/client/api";
 import { useWorkspace } from "@/lib/client/session";
 import { ExpressionInput } from "./expression-input";
+import { useEditor } from "./store";
 import type { ParamField } from "./types";
 
 export const OPERATORS = [
@@ -97,8 +98,16 @@ function ConditionsField({ nodeId, value, onChange }: { nodeId: string; value: a
   );
 }
 
-function CredentialField({ field, value, onChange }: { field: ParamField; value?: string; onChange: (id: string | undefined) => void }) {
+const GOOGLE_SERVICE_BY_NODE: Record<string, string[]> = {
+  "google.sheets": ["sheets"], "google.sheetsTrigger": ["sheets"],
+  "google.drive": ["drive"], "google.driveTrigger": ["drive"],
+  "google.gmail": ["gmail"], "google.gmailTrigger": ["gmail"],
+  "google.calendar": ["calendar"],
+};
+
+function CredentialField({ field, value, onChange, nodeId }: { field: ParamField; value?: string; onChange: (id: string | undefined) => void; nodeId: string }) {
   const { path, ws, can } = useWorkspace();
+  const nodeType = useEditor((s) => (s.nodes.find((n) => n.id === nodeId)?.data as { type?: string } | undefined)?.type ?? "");
   const q = useQuery({ queryKey: ["credentials", ws.id], queryFn: () => api(path("/credentials")) });
   const [open, setOpen] = useState(false);
   const options = (q.data?.credentials ?? []).filter((c: any) => !field.credentialTypes?.length || field.credentialTypes.includes(c.type));
@@ -109,7 +118,7 @@ function CredentialField({ field, value, onChange }: { field: ParamField; value?
         {options.map((c: any) => <option key={c.id} value={c.id}>{c.name} ({c.type})</option>)}
       </NativeSelect>
       {can("EDITOR") && <Button variant="outline" size="icon" onClick={() => setOpen(true)} title="New credential"><Plus /></Button>}
-      {open && <CredentialDialog open onOpenChange={setOpen} allowedTypes={field.credentialTypes} onSaved={(c) => { q.refetch(); onChange(c.id); }} />}
+      {open && <CredentialDialog open onOpenChange={setOpen} allowedTypes={field.credentialTypes} googleServices={GOOGLE_SERVICE_BY_NODE[nodeType]} onSaved={(c) => { q.refetch(); onChange(c.id); }} />}
     </div>
   );
 }
@@ -148,7 +157,7 @@ export function ParamInput({ nodeId, field, value, config, onChange, credentials
   const hint = field.description;
   switch (field.type) {
     case "credential":
-      return <Field label={label} hint={hint}><CredentialField field={field} value={credentials?.[field.name]} onChange={(id) => onCredential(field.name, id)} /></Field>;
+      return <Field label={label} hint={hint}><CredentialField field={field} nodeId={nodeId} value={credentials?.[field.name]} onChange={(id) => onCredential(field.name, id)} /></Field>;
     case "boolean":
       return <div className="flex items-center justify-between gap-3"><span className="text-xs font-medium text-foreground/80">{field.label}</span><Switch checked={Boolean(value ?? field.default)} onCheckedChange={onChange} /></div>;
     case "select":

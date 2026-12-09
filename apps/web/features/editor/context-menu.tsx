@@ -80,7 +80,7 @@ export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; 
   );
 }
 
-const CATEGORY_ORDER = ["trigger", "ai", "logic", "data", "api", "database", "utility"];
+const CATEGORY_ORDER = ["trigger", "ai", "apps", "logic", "data", "api", "database", "utility"];
 
 /** Rank: exact name > name prefix > word prefix > name contains > type/description contains. */
 export function matchScore(n: Pick<CatalogNode, "name" | "description" | "type">, q: string): number {

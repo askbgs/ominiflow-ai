@@ -53,6 +53,8 @@ Register it in `packages/nodes/src/index.ts` (`builtinNodes`). That's all — th
 - Triggers set `trigger: "manual" | "webhook" | "schedule" | "form" | "polling" | "email"` and have no inputs. Polling triggers implement `poll(ctx)`.
 - Plan-gated nodes set `requiresFeature` (e.g. `"ai"`).
 
-## Built-in library (50 nodes)
+## Built-in library (57 nodes)
 
-Triggers: Manual, Webhook, Schedule, Form Submission, Email Received (inbound webhook), Database Polling · Logic: IF, Switch, Merge, Filter, Loop Over Items, Split in Batches, Wait, Delay, Stop and Error, No Operation · Data: Set, Edit Fields, JSON Transform, Data Mapping, Remove Fields, Aggregate, Parse JSON, XML Parser, CSV Parser, Date & Time · API: HTTP Request, REST API, GraphQL Request, Webhook Response · Database: PostgreSQL, MySQL, Oracle, SQL Query, Select/Insert/Update/Delete Records · AI: OpenAI Chat, Claude Chat, Gemini Chat, AI Agent (HTTP tools), Summarization, Classification, Information Extraction, Structured Output, Embeddings, Image Generation.
+Triggers: Manual, Webhook, Schedule, Form Submission, Email Received (inbound webhook), Database Polling · Logic: IF, Switch, Merge, Filter, Loop Over Items, Split in Batches, Wait, Delay, Stop and Error, No Operation · Data: Set, Edit Fields, JSON Transform, Data Mapping, Remove Fields, Aggregate, Parse JSON, XML Parser, CSV Parser, Date & Time · API: HTTP Request, REST API, GraphQL Request, Webhook Response · Database: PostgreSQL, MySQL, Oracle, SQL Query, Select/Insert/Update/Delete Records · AI: OpenAI Chat, Claude Chat, Gemini Chat, AI Agent (HTTP tools), Summarization, Classification, Information Extraction, Structured Output, Embeddings, Image Generation · Apps: Google Sheets (+ New Row trigger), Google Drive (+ New File trigger), Gmail (+ New Email trigger), Google Calendar.
+
+Google nodes share `packages/nodes/src/google/auth.ts` (`googleApi()` handles tokens, scopes and readable errors) — a good template for other OAuth APIs.
