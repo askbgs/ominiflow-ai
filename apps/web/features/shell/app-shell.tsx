@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Activity, Blocks, Check, ChevronsUpDown, LayoutDashboard, LayoutTemplate, LogOut, Menu, Plus, Settings, Workflow, X, KeyRound, User } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { ThemeSegmented } from "@/components/theme-toggle";
 import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSeparator, DropdownTrigger } from "@/components/ui/dropdown";
 import { Badge } from "@/components/ui/card";
 import { api } from "@/lib/client/api";
@@ -77,7 +78,10 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               <div className="truncate text-[11px] text-blue-200/60">{me.user.email}</div>
             </div>
           </DropdownTrigger>
-          <DropdownContent align="start" className="w-56">
+          <DropdownContent align="start" className="w-60">
+            <DropdownLabel>Theme</DropdownLabel>
+            <div className="px-2 pb-2"><ThemeSegmented className="w-full justify-between" /></div>
+            <DropdownSeparator />
             <DropdownItem onSelect={() => router.push("/settings?tab=profile")}><User /> Profile</DropdownItem>
             <DropdownItem onSelect={() => router.push("/integrations")}><KeyRound /> Credentials</DropdownItem>
             <DropdownSeparator />

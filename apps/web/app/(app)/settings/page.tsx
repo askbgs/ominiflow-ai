@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, PageHeader } from "@/components/ui/card";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ThemeSegmented } from "@/components/theme-toggle";
 import { api, errorMessages } from "@/lib/client/api";
 import { useSession, useWorkspace } from "@/lib/client/session";
 import { formatNumber, timeAgo } from "@/lib/utils";
@@ -154,6 +155,10 @@ function Profile() {
   const [pw, setPw] = useState("");
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      <Card className="lg:col-span-2">
+        <CardHeader><CardTitle>Appearance</CardTitle><CardDescription>Dark is the default. Your choice is saved in this browser.</CardDescription></CardHeader>
+        <CardContent><ThemeSegmented /></CardContent>
+      </Card>
       <Card>
         <CardHeader><CardTitle>Profile</CardTitle><CardDescription>{me.user.email} {me.user.emailVerifiedAt ? <Badge tone="success">verified</Badge> : <Badge tone="warning">unverified</Badge>}</CardDescription></CardHeader>
         <CardContent className="space-y-4">

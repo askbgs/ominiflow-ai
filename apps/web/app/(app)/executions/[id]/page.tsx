@@ -17,6 +17,7 @@ import { useEditor } from "@/features/editor/store";
 import { applyExecution } from "@/features/editor/use-run";
 import { api, errorMessages } from "@/lib/client/api";
 import { useWorkspace } from "@/lib/client/session";
+import { useTheme } from "@/lib/client/theme";
 import { formatDuration } from "@/lib/utils";
 
 const nodeTypes = { omni: CanvasNode, comment: CommentCard };
@@ -29,6 +30,7 @@ export default function ExecutionDetail() {
   const q = useQuery({ queryKey: ["execution", id], queryFn: () => api(path(`/executions/${id}`)), refetchInterval: (qq) => (["RUNNING", "QUEUED"].includes(qq.state.data?.execution?.status) ? 1500 : false) });
   const exe = q.data?.execution;
   const [selected, setSelected] = useState<string | null>(null);
+  const { resolved: colorMode } = useTheme();
   const loadedFor = useRef<string | null>(null);
   const flowNodes = useEditor((s) => s.nodes);
   const flowEdges = useEditor((s) => s.edges);
@@ -88,7 +90,7 @@ export default function ExecutionDetail() {
       <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
         <Card className="h-[480px] overflow-hidden">
           <ReactFlowProvider>
-            <ReactFlow nodes={flowNodes} edges={flowEdges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.3 }} nodesDraggable={false} nodesConnectable={false} proOptions={{ hideAttribution: true }}
+            <ReactFlow colorMode={colorMode} nodes={flowNodes} edges={flowEdges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.3 }} nodesDraggable={false} nodesConnectable={false} proOptions={{ hideAttribution: true }}
               onNodeClick={(_, n) => setSelected(n.id)} defaultEdgeOptions={{ type: "smoothstep", style: { stroke: "#94a3b8" } }}>
               <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="hsl(var(--border))" />
               <Controls showInteractive={false} />

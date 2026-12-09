@@ -72,7 +72,7 @@ export default function Dashboard() {
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                     <XAxis dataKey="day" tickFormatter={(v) => v.slice(5)} fontSize={11} stroke="hsl(var(--muted-foreground))" />
                     <YAxis allowDecimals={false} fontSize={11} stroke="hsl(var(--muted-foreground))" />
-                    <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                    <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12, background: "hsl(var(--popover))", borderColor: "hsl(var(--border))", color: "hsl(var(--popover-foreground))" }} />
                     <Area type="monotone" dataKey="success" stroke="#10b981" fill="url(#gs)" strokeWidth={2} name="Successful" />
                     <Area type="monotone" dataKey="failed" stroke="#ef4444" fill="url(#gf)" strokeWidth={2} name="Failed" />
                   </AreaChart>

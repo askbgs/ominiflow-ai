@@ -46,7 +46,7 @@ interface EditorState {
   onNodesChange(c: NodeChange<AnyNode>[]): void;
   onEdgesChange(c: EdgeChange<FlowEdge>[]): void;
   onConnect(c: Connection): void;
-  addNode(type: string, position?: XYPosition, connectFrom?: string | null): string | null;
+  addNode(type: string, position?: XYPosition, connectFrom?: string | null, fromHandle?: string): string | null;
   addComment(position: XYPosition): void;
   updateNodeData(id: string, patch: Partial<FlowNodeData>): void;
   updateConfig(id: string, key: string, value: unknown): void;
@@ -58,6 +58,11 @@ interface EditorState {
   paste(): void;
   selectAll(): void;
   groupSelected(label: string): void;
+  setDisabled(ids: string[], disabled: boolean): void;
+  disconnectNode(id: string): void;
+  deleteNodes(ids: string[]): void;
+  deleteEdge(id: string): void;
+  insertOnEdge(edgeId: string, type: string): string | null;
   ungroupSelected(): void;
   layout(): void;
   setName(n: string): void;
@@ -152,13 +157,14 @@ export const useEditor = create<EditorState>((set, get) => {
       if (!c.source || !c.target || c.source === c.target) return;
       mutate((s) => ({ edges: addEdge({ ...c, id: uid("e") }, s.edges.filter((e) => !(e.target === c.target && e.targetHandle === c.targetHandle && e.source === c.source && e.sourceHandle === c.sourceHandle))) }));
     },
-    addNode(type, position, connectFrom) {
+    addNode(type, position, connectFrom, fromHandle = "out-0") {
       const def = get().catalog.get(type);
       if (!def || get().readOnly) return null;
       const names = new Set(get().nodes.filter((n) => n.type === "omni").map((n) => (n as FlowNode).data.name));
       const id = uid();
       const from = connectFrom ? (get().nodes.find((n) => n.id === connectFrom) as FlowNode | undefined) : undefined;
-      const pos = { ...(position ?? (from ? { x: from.position.x + 280, y: from.position.y } : { x: 120 + get().nodes.length * 30, y: 160 + get().nodes.length * 20 })) };
+      const portOffset = Number(fromHandle.split("-")[1] ?? 0) * 130;
+      const pos = { ...(position ?? (from ? { x: from.position.x + 280, y: from.position.y + portOffset } : { x: 120 + get().nodes.length * 30, y: 160 + get().nodes.length * 20 })) };
       // find a free slot so nodes never land on top of each other
       for (let guard = 0; guard < 50 && get().nodes.some((n) => Math.abs(n.position.x - pos.x) < 200 && Math.abs(n.position.y - pos.y) < 90); guard++) pos.y += 120;
       const node: FlowNode = { id, type: "omni", position: pos, data: { type, typeVersion: def.version, name: uniqueName(def.name, names), config: defaultConfig(def) }, selected: true };
@@ -166,7 +172,7 @@ export const useEditor = create<EditorState>((set, get) => {
         let edges = s.edges;
         if (from && !def.trigger) {
           const fromDef = s.catalog.get(from.data.type);
-          if (fromDef && (fromDef.outputs.length || fromDef.hasDynamicOutputs)) edges = addEdge({ id: uid("e"), source: from.id, sourceHandle: "out-0", target: id, targetHandle: "in-0" }, edges);
+          if (fromDef && (fromDef.outputs.length || fromDef.hasDynamicOutputs)) edges = addEdge({ id: uid("e"), source: from.id, sourceHandle: fromHandle, target: id, targetHandle: "in-0" }, edges);
         }
         return { nodes: [...s.nodes.map((n) => ({ ...n, selected: false })), node], edges, selectedId: id };
       });
@@ -243,6 +249,51 @@ export const useEditor = create<EditorState>((set, get) => {
       const colors = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6"];
       const g = { id: uid("g"), label, color: colors[get().groups.length % colors.length] };
       mutate((s) => ({ groups: [...s.groups, g], nodes: s.nodes.map((n) => (ids.has(n.id) ? { ...n, data: { ...n.data, groupId: g.id } } : n)) as AnyNode[] }));
+    },
+    setDisabled(ids, disabled) {
+      const set = new Set(ids);
+      mutate((s) => ({ nodes: s.nodes.map((n) => (set.has(n.id) && n.type === "omni" ? { ...n, data: { ...(n as FlowNode).data, disabled } } : n)) as AnyNode[] }));
+    },
+    disconnectNode(id) {
+      if (!get().edges.some((e) => e.source === id || e.target === id)) return;
+      mutate((s) => ({ edges: s.edges.filter((e) => e.source !== id && e.target !== id) }));
+    },
+    deleteNodes(ids) {
+      const set = new Set(ids);
+      mutate((s) => ({ nodes: s.nodes.filter((n) => !set.has(n.id)), edges: s.edges.filter((e) => !set.has(e.source) && !set.has(e.target)), selectedId: s.selectedId && set.has(s.selectedId) ? null : s.selectedId }));
+    },
+    deleteEdge(id) {
+      mutate((s) => ({ edges: s.edges.filter((e) => e.id !== id) }));
+    },
+    insertOnEdge(edgeId, type) {
+      const s0 = get();
+      const edge = s0.edges.find((e) => e.id === edgeId);
+      const def = s0.catalog.get(type);
+      if (!edge || !def || def.trigger || s0.readOnly) return null;
+      const src = s0.nodes.find((n) => n.id === edge.source);
+      const dst = s0.nodes.find((n) => n.id === edge.target);
+      if (!src || !dst) return null;
+      get().commit();
+      const names = new Set(s0.nodes.filter((n) => n.type === "omni").map((n) => (n as FlowNode).data.name));
+      const id = uid();
+      const node: FlowNode = {
+        id,
+        type: "omni",
+        position: { x: (src.position.x + dst.position.x) / 2, y: (src.position.y + dst.position.y) / 2 + 90 },
+        data: { type, typeVersion: def.version, name: uniqueName(def.name, names), config: defaultConfig(def) },
+        selected: true,
+      };
+      set((s) => ({
+        nodes: [...s.nodes.map((n) => ({ ...n, selected: false })), node],
+        edges: [
+          ...s.edges.filter((e) => e.id !== edgeId),
+          { id: uid("e"), source: edge.source, sourceHandle: edge.sourceHandle ?? "out-0", target: id, targetHandle: "in-0" },
+          ...(def.outputs.length || def.hasDynamicOutputs ? [{ id: uid("e"), source: id, sourceHandle: "out-0", target: edge.target, targetHandle: edge.targetHandle ?? "in-0" }] : []),
+        ],
+        selectedId: id,
+        dirty: true,
+      }));
+      return id;
     },
     ungroupSelected() {
       mutate((s) => ({ nodes: s.nodes.map((n) => (n.selected && n.type === "omni" ? { ...n, data: { ...n.data, groupId: undefined } } : n)) as AnyNode[] }));

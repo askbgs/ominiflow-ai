@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Copy, ExternalLink, Play, Radio, Trash2, X } from "lucide-react";
+import { Copy, ExternalLink, Play, Radio, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
@@ -15,10 +15,11 @@ import type { FlowNode } from "./types";
 
 export interface WebhookInfo { nodeId: string; path: string; method: string; isTest: boolean }
 
-export function ConfigPanel({ webhooks, onTestStep, onListen, listening, onClose }: {
+export function ConfigPanel({ webhooks, onTestStep, onListen, onStopListening, listening, onClose }: {
   webhooks: WebhookInfo[];
   onTestStep: (nodeId: string) => void;
   onListen: () => void;
+  onStopListening: () => void;
   listening: boolean;
   onClose: () => void;
 }) {
@@ -48,7 +49,7 @@ export function ConfigPanel({ webhooks, onTestStep, onListen, listening, onClose
       <div className="flex items-start gap-3 border-b p-4">
         <NodeIcon name={def?.icon ?? "Box"} color={def?.color} />
         <div className="min-w-0 flex-1">
-          <Input className="h-8 font-semibold" value={d.name} disabled={readOnly} onChange={(e) => update(node.id, { name: e.target.value })} />
+          <Input id="node-name-input" className="h-8 font-semibold" value={d.name} disabled={readOnly} onChange={(e) => update(node.id, { name: e.target.value })} />
           <p className="mt-1 text-[11px] text-muted-foreground">{def?.description} · <code>{d.type}</code> v{d.typeVersion}</p>
         </div>
         <button onClick={onClose} className="rounded p-1 text-muted-foreground hover:bg-accent" aria-label="Close panel"><X className="h-4 w-4" /></button>
@@ -79,7 +80,14 @@ export function ConfigPanel({ webhooks, onTestStep, onListen, listening, onClose
                     <button onClick={() => copy(isForm ? `${base}/form/test-${test.path}` : `${base}/api/webhooks/test/${test.path}`)}><Copy className="h-3.5 w-3.5" /></button>
                     {isForm && listening && <a href={`/form/test-${test.path}`} target="_blank" rel="noreferrer"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
                 )}
-                {!readOnly && <Button size="sm" variant={listening ? "secondary" : "outline"} onClick={onListen} disabled={listening}><Radio className={listening ? "animate-pulse text-red-500" : ""} />{listening ? "Listening for a test event…" : "Listen for test event"}</Button>}
+                {!readOnly && (listening ? (
+                  <div className="flex items-center gap-2">
+                    <span className="flex items-center gap-1.5 text-red-500"><Radio className="h-3.5 w-3.5 animate-pulse" /> Listening for a test event…</span>
+                    <Button size="sm" variant="outline" onClick={onStopListening}><Square /> Stop listening</Button>
+                  </div>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={onListen}><Radio /> Listen for test event</Button>
+                ))}
               </div>
             )}
             {def ? def.fields.filter((fd) => isVisible(fd, d.config, def.fields)).map((fd) => (

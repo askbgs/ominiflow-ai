@@ -1,10 +1,12 @@
 import { Logo } from "@/components/logo";
+import { ThemeIconButton } from "@/components/theme-toggle";
 import { Workflow, ShieldCheck, Sparkles } from "lucide-react";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
-      <div className="flex flex-col justify-center px-6 py-12 sm:px-12">
+      <div className="relative flex flex-col justify-center px-6 py-12 sm:px-12">
+        <ThemeIconButton className="absolute right-4 top-4" />
         <Logo className="mb-10" />
         <div className="mx-auto w-full max-w-sm">{children}</div>
       </div>

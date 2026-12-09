@@ -1,6 +1,6 @@
 import { AppError, ensureWebhook } from "@ominiflow/core";
 import { getRegistry } from "@ominiflow/nodes";
-import { channels, createRedis, redis } from "@ominiflow/queue";
+import { channels, createRedis, publish, redis } from "@ominiflow/queue";
 import { workflowDefinitionSchema } from "@ominiflow/workflow-engine";
 import { workspaceRoute } from "@/lib/server/api";
 import { appUrl } from "@/lib/server/mail";
@@ -36,7 +36,7 @@ export const GET = workspaceRoute<{ ws: string; id: string }>({}, async ({ works
       const t = setTimeout(() => resolve(null), 25_000);
       sub.on("message", (_c, msg) => {
         clearTimeout(t);
-        resolve(JSON.parse(msg).executionId);
+        resolve(JSON.parse(msg).executionId ?? null); // { stopped: true } → null
       });
       sub.subscribe(channels.testWebhook(wf.id)).catch(() => resolve(null));
     });
@@ -50,5 +50,7 @@ export const GET = workspaceRoute<{ ws: string; id: string }>({}, async ({ works
 export const DELETE = workspaceRoute<{ ws: string; id: string }>({ role: "EDITOR" }, async ({ workspace, params }) => {
   const wf = await getWorkflow(workspace.id, params.id);
   await redis().del(listenKey(wf.id));
+  // wake up any pending long-poll so the editor stops immediately
+  await publish(channels.testWebhook(wf.id), { stopped: true });
   return { listening: false };
 });

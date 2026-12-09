@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { useEditor } from "./store";
 import type { CommentNode, FlowNode } from "./types";
 
-function outputsFor(catalogOutputs: { name: string; label?: string }[], dynamic: boolean, config: Record<string, unknown>) {
+export function outputsFor(catalogOutputs: { name: string; label?: string }[], dynamic: boolean, config: Record<string, unknown>) {
   if (!dynamic) return catalogOutputs;
   const rules = Array.isArray(config.rules) ? (config.rules as { label?: string }[]) : [];
   return [...rules.map((r, i) => ({ name: `rule${i}`, label: r.label || `Rule ${i + 1}` })), { name: "fallback", label: "Fallback" }];

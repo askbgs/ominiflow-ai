@@ -5,6 +5,7 @@ import { NodeIcon } from "@/components/node-icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useEditor } from "./store";
+import { matchScore } from "./context-menu";
 import type { CatalogNode } from "./types";
 
 const CATEGORIES: { key: string; label: string }[] = [
@@ -31,7 +32,7 @@ export function NodeLibrary({ onAdd }: { onAdd: (type: string) => void }) {
   const [favs, setFavs] = useState<string[]>(() => (typeof window === "undefined" ? [] : readList("omni:favNodes")));
   const recent = typeof window === "undefined" ? [] : readList("omni:recentNodes");
   const all = useMemo(() => [...catalog.values()], [catalog]);
-  const match = (n: CatalogNode) => !q || `${n.name} ${n.description} ${n.type}`.toLowerCase().includes(q.toLowerCase());
+  const match = (n: CatalogNode) => !q || matchScore(n, q.trim().toLowerCase()) > 0;
   const toggleFav = (t: string) => {
     const next = favs.includes(t) ? favs.filter((x) => x !== t) : [...favs, t];
     setFavs(next);
@@ -80,7 +81,9 @@ export function NodeLibrary({ onAdd }: { onAdd: (type: string) => void }) {
       <div className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-4">
         {!q && section("Favorites", favs.map((t) => catalog.get(t)).filter(Boolean) as CatalogNode[])}
         {!q && section("Recently used", recent.map((t) => catalog.get(t)).filter(Boolean).slice(0, 5) as CatalogNode[])}
-        {CATEGORIES.map((c) => section(c.label, all.filter((n) => n.category === c.key && match(n))))}
+        {q.trim()
+          ? section("Best matches", all.filter(match).sort((a, b) => matchScore(b, q.trim().toLowerCase()) - matchScore(a, q.trim().toLowerCase())))
+          : CATEGORIES.map((c) => section(c.label, all.filter((n) => n.category === c.key)))}
       </div>
     </div>
   );

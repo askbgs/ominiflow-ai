@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import {
+  ArrowRight, ClipboardPaste, Copy, CopyPlus, Eye, EyeOff, Maximize2, Pencil, Plus, Radio, Scissors, Settings, SquareDashedMousePointer, Trash2, Unlink,
   AlertTriangle, ArrowLeft, Download, FileJson, Group, History, LayoutGrid, Loader2, MoreHorizontal, PanelLeft, Play, Redo2, Rocket, Save, Search, Settings2, Sparkles, StickyNote, Square, Undo2, Ungroup,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,7 +18,10 @@ import { api, errorMessages } from "@/lib/client/api";
 import { useWorkspace } from "@/lib/client/session";
 import { cn } from "@/lib/utils";
 import { AiPanel } from "./ai-panel";
-import { CanvasNode, CommentCard } from "./canvas-node";
+import { CanvasNode, CommentCard, outputsFor } from "./canvas-node";
+import { ContextMenu, NodePicker, type MenuEntry } from "./context-menu";
+import { ThemeIconButton } from "@/components/theme-toggle";
+import { useTheme } from "@/lib/client/theme";
 import { ConfigPanel, type WebhookInfo } from "./config-panel";
 import { ImportJsonDialog, VersionsDialog, WorkflowSettingsDialog } from "./dialogs";
 import { NodeLibrary } from "./node-library";
@@ -26,6 +30,12 @@ import { useRun } from "./use-run";
 import type { CatalogNode, FlowNode, Issue, WorkflowDefinition } from "./types";
 
 const nodeTypes = { omni: CanvasNode, comment: CommentCard };
+
+/** True when focus is on the canvas (or nowhere), so canvas shortcuts don't hijack buttons. */
+function onCanvas(e: KeyboardEvent) {
+  const t = e.target as HTMLElement | null;
+  return !t || t === document.body || Boolean(t.closest?.(".react-flow"));
+}
 
 function isTyping(e: KeyboardEvent) {
   const t = e.target as HTMLElement;
@@ -48,6 +58,9 @@ function EditorInner({ workflowId }: { workflowId: string }) {
   const [meta, setMeta] = useState<{ status: string; activeVersion: { version: number } | null; webhooks: WebhookInfo[] } | null>(null);
   const loaded = useRef(false);
   const { track } = useRun(path);
+  const { resolved: colorMode } = useTheme();
+  const [menu, setMenu] = useState<{ kind: "node" | "pane" | "edge" | "selection"; x: number; y: number; id?: string } | null>(null);
+  const [picker, setPicker] = useState<{ x: number; y: number; title: string; mode: "after" | "here" | "edge"; id?: string; handle?: string; flow?: { x: number; y: number } } | null>(null);
 
   const catalogQ = useQuery({ queryKey: ["nodes", ws.id], queryFn: () => api(path("/nodes")), staleTime: Infinity });
   const wfQ = useQuery({ queryKey: ["workflow", workflowId], queryFn: () => api(path(`/workflows/${workflowId}`)), refetchOnMount: "always" });
@@ -107,25 +120,46 @@ function EditorInner({ workflowId }: { workflowId: string }) {
     }
   }, [save, path, workflowId, track]);
 
+  const listenCtl = useRef<AbortController | null>(null);
+
+  const stopListening = useCallback(async () => {
+    listenCtl.current?.abort();
+    listenCtl.current = null;
+    setListening(false);
+    try {
+      await api(path(`/workflows/${workflowId}/test-webhook`), { method: "DELETE" });
+      toast.info("Stopped listening for test events");
+    } catch (e) {
+      toast.error(errorMessages(e).join("\n"));
+    }
+  }, [path, workflowId]);
+
   const listen = useCallback(async () => {
     if (!(await save(true))) return;
+    const ctl = new AbortController();
+    listenCtl.current?.abort();
+    listenCtl.current = ctl;
     try {
       const r = await api(path(`/workflows/${workflowId}/test-webhook`), { method: "POST" });
       setListening(true);
       await refreshMeta();
       toast.info(`Listening for 2 minutes — send a request to ${r.webhooks[0]?.url ?? "the test URL"}`);
       const deadline = Date.now() + 120_000;
-      while (Date.now() < deadline) {
-        const p = await api(path(`/workflows/${workflowId}/test-webhook`));
+      while (Date.now() < deadline && !ctl.signal.aborted) {
+        const p = await api(path(`/workflows/${workflowId}/test-webhook`), { signal: ctl.signal });
         if (p.executionId) { track(p.executionId); toast.success("Test event received"); break; }
         if (!p.listening) break;
       }
     } catch (e) {
-      toast.error(errorMessages(e).join("\n"));
+      if (!ctl.signal.aborted) toast.error(errorMessages(e).join("\n"));
     } finally {
+      if (listenCtl.current === ctl) listenCtl.current = null;
       setListening(false);
     }
   }, [save, path, workflowId, refreshMeta, track]);
+
+  // leaving the editor stops the listener
+  useEffect(() => () => listenCtl.current?.abort(), []);
 
   const publish = async () => {
     if (!(await save(true))) return;
@@ -161,6 +195,118 @@ function EditorInner({ workflowId }: { workflowId: string }) {
     }
   }, [rf]);
 
+  const openNode = useCallback((id: string) => {
+    useEditor.getState().select(id);
+    setPanel("config");
+  }, []);
+
+  const rename = useCallback((id: string) => {
+    openNode(id);
+    setTimeout(() => {
+      const el = document.getElementById("node-name-input") as HTMLInputElement | null;
+      el?.focus();
+      el?.select();
+    }, 80);
+  }, [openNode]);
+
+  const focusNode = useCallback((id: string) => {
+    const n = useEditor.getState().nodes.find((x) => x.id === id);
+    if (n) setTimeout(() => rf.setCenter(n.position.x + 115, n.position.y + 40, { zoom: Math.max(0.6, Math.min(1, rf.getZoom())), duration: 250 }), 30);
+  }, [rf]);
+
+  const pickNode = useCallback((type: string) => {
+    if (!picker) return;
+    const s = useEditor.getState();
+    let id: string | null = null;
+    if (picker.mode === "after" && picker.id) id = s.addNode(type, undefined, picker.id, picker.handle ?? "out-0");
+    else if (picker.mode === "edge" && picker.id) id = s.insertOnEdge(picker.id, type);
+    else id = s.addNode(type, picker.flow, null);
+    if (id) {
+      setPanel("config");
+      focusNode(id);
+    }
+  }, [picker, focusNode]);
+
+  /** Build the right-click menu for the current target. */
+  const menuEntries = (): MenuEntry[] => {
+    if (!menu) return [];
+    const s = useEditor.getState();
+    const at = { x: menu.x, y: menu.y };
+    const selectedIds = s.nodes.filter((n) => n.selected).map((n) => n.id);
+    if (menu.kind === "edge") {
+      return readOnly ? [] : [
+        { label: "Insert node here…", icon: Plus, onSelect: () => setPicker({ ...at, title: "Insert into connection", mode: "edge", id: menu.id }) },
+        { kind: "separator" },
+        { label: "Delete connection", icon: Scissors, danger: true, onSelect: () => s.deleteEdge(menu.id!) },
+      ];
+    }
+    if (menu.kind === "pane") {
+      const flow = rf.screenToFlowPosition(at);
+      return [
+        ...(!readOnly ? [
+          { label: "Add node here…", icon: Plus, shortcut: "", onSelect: () => setPicker({ ...at, title: "Add node", mode: "here", flow: { x: flow.x - 115, y: flow.y - 30 } }) },
+          { label: "Add sticky note", icon: StickyNote, onSelect: () => s.addComment(flow) },
+          { label: "Paste", icon: ClipboardPaste, shortcut: "Ctrl+V", disabled: !s.clipboard, onSelect: () => s.paste() },
+          { kind: "separator" as const },
+        ] : []),
+        { label: "Select all", icon: SquareDashedMousePointer, shortcut: "Ctrl+A", onSelect: () => s.selectAll() },
+        ...(!readOnly ? [{ label: "Auto-layout", icon: LayoutGrid, onSelect: () => { s.layout(); setTimeout(() => rf.fitView({ padding: 0.25, duration: 300 }), 30); } }] : []),
+        { label: "Fit to view", icon: Maximize2, onSelect: () => rf.fitView({ padding: 0.25, duration: 300 }) },
+        { kind: "separator" },
+        { label: "Workflow settings", icon: Settings, onSelect: () => setDialog("settings") },
+      ];
+    }
+    if (menu.kind === "selection" || (menu.kind === "node" && selectedIds.length > 1 && selectedIds.includes(menu.id!))) {
+      const ids = selectedIds;
+      const flowIds = ids.filter((id) => s.nodes.find((n) => n.id === id)?.type === "omni");
+      const allDisabled = flowIds.every((id) => (s.nodes.find((n) => n.id === id) as FlowNode)?.data.disabled);
+      return readOnly ? [] : [
+        { kind: "label", label: `${ids.length} nodes selected` },
+        { label: "Copy", icon: Copy, shortcut: "Ctrl+C", onSelect: () => s.copySelected() },
+        { label: "Duplicate", icon: CopyPlus, shortcut: "Ctrl+D", onSelect: () => s.duplicateSelected() },
+        { label: allDisabled ? "Enable all" : "Disable all", icon: allDisabled ? Eye : EyeOff, onSelect: () => s.setDisabled(flowIds, !allDisabled) },
+        { label: "Group…", icon: Group, onSelect: () => { const l = prompt("Group label"); if (l) s.groupSelected(l); } },
+        { label: "Ungroup", icon: Ungroup, onSelect: () => s.ungroupSelected() },
+        { kind: "separator" },
+        { label: `Delete ${ids.length} nodes`, icon: Trash2, shortcut: "Del", danger: true, onSelect: () => { s.deleteNodes(ids); setPanel(null); } },
+      ];
+    }
+    // single node
+    const node = s.nodes.find((n) => n.id === menu.id);
+    if (!node) return [];
+    if (node.type === "comment") {
+      return readOnly ? [] : [
+        { label: "Duplicate note", icon: CopyPlus, onSelect: () => { s.select(node.id); s.duplicateSelected(); } },
+        { label: "Delete note", icon: Trash2, danger: true, onSelect: () => s.deleteNodes([node.id]) },
+      ];
+    }
+    const d = (node as FlowNode).data;
+    const def = s.catalog.get(d.type);
+    const outputs = def ? outputsFor(def.outputs, def.hasDynamicOutputs, d.config) : [];
+    const hasEdges = s.edges.some((e) => e.source === node.id || e.target === node.id);
+    const addAfter: MenuEntry[] = outputs.length <= 1
+      ? [{ label: "Add node after…", icon: ArrowRight, disabled: outputs.length === 0, onSelect: () => setPicker({ ...at, title: `Add after "${d.name}"`, mode: "after", id: node.id, handle: "out-0" }) }]
+      : outputs.map((o, i) => ({ label: `Add node to "${o.label ?? o.name}"…`, icon: ArrowRight, onSelect: () => setPicker({ ...at, title: `Add to "${o.label ?? o.name}" output of "${d.name}"`, mode: "after" as const, id: node.id, handle: `out-${i}` }) }));
+    return [
+      { kind: "label", label: d.name },
+      { label: readOnly ? "Inspect" : "Open settings", icon: Settings2, shortcut: "Enter", onSelect: () => openNode(node.id) },
+      ...(!readOnly ? [
+        { label: "Rename", icon: Pencil, shortcut: "F2", onSelect: () => rename(node.id) },
+        { label: "Test step", icon: Play, onSelect: () => runTest(node.id) },
+        { kind: "separator" as const },
+        ...addAfter,
+        { kind: "separator" as const },
+        { label: "Copy", icon: Copy, shortcut: "Ctrl+C", onSelect: () => { s.select(node.id); s.copySelected(); } },
+        { label: "Duplicate", icon: CopyPlus, shortcut: "Ctrl+D", onSelect: () => { s.select(node.id); s.duplicateSelected(); } },
+        { label: d.disabled ? "Enable node" : "Disable node", icon: d.disabled ? Eye : EyeOff, onSelect: () => s.setDisabled([node.id], !d.disabled) },
+        { label: "Disconnect all", icon: Unlink, disabled: !hasEdges, onSelect: () => s.disconnectNode(node.id) },
+        ...(d.groupId ? [{ label: "Remove from group", icon: Ungroup, onSelect: () => { s.select(node.id); s.ungroupSelected(); } }] : []),
+        { kind: "separator" as const },
+        { label: "Delete", icon: Trash2, shortcut: "Del", danger: true, onSelect: () => { s.deleteNodes([node.id]); setPanel((p) => (p === "config" ? null : p)); } },
+      ] : []),
+    ];
+  };
+
   // Keyboard shortcuts
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -177,10 +323,15 @@ function EditorInner({ workflowId }: { workflowId: string }) {
       else if (mod && e.key === "Enter") { e.preventDefault(); runTest(); }
       else if (e.key === "Delete" || e.key === "Backspace") { s.deleteSelected(); setPanel((p) => (p === "config" ? null : p)); }
       else if (e.key === "Escape") { s.select(null); setPanel((p) => (p === "config" ? null : p)); }
+      else if ((e.key === "F2" || e.key === "Enter") && s.selectedId && onCanvas(e)) {
+        e.preventDefault();
+        if (e.key === "F2" && !s.readOnly) rename(s.selectedId);
+        else openNode(s.selectedId);
+      }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [save, runTest]);
+  }, [save, runTest, rename, openNode]);
 
   const doSearch = () => {
     const q = search.toLowerCase();
@@ -225,6 +376,12 @@ function EditorInner({ workflowId }: { workflowId: string }) {
           </Dropdown>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {listening && (
+            <div className="flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-2 py-1 text-xs text-red-500">
+              <Radio className="h-3.5 w-3.5 animate-pulse" /> Listening
+              <button className="ml-1 font-medium underline-offset-2 hover:underline" onClick={stopListening}>Stop</button>
+            </div>
+          )}
           {st.run.status && (
             <Link href={st.run.executionId ? `/executions/${st.run.executionId}` : "#"} className="flex items-center gap-1.5"><StatusBadge status={st.run.status} /></Link>
           )}
@@ -233,6 +390,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
           {!readOnly && <Button size="sm" variant="success" loading={testing || st.run.status === "RUNNING" || st.run.status === "QUEUED"} onClick={() => runTest()}><Play /> Test workflow</Button>}
           {!readOnly && <Button size="sm" variant="navy" onClick={publish}><Rocket /> Publish</Button>}
           {!readOnly && meta && <div className="flex items-center gap-1.5 rounded-lg border px-2 py-1"><span className="text-xs">Active</span><Switch checked={meta.status === "ACTIVE"} onCheckedChange={toggleActive} /></div>}
+          <ThemeIconButton />
           <Dropdown>
             <DropdownTrigger className="rounded-md p-1.5 hover:bg-accent" aria-label="More"><MoreHorizontal className="h-4 w-4" /></DropdownTrigger>
             <DropdownContent>
@@ -271,6 +429,15 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             onConnect={onConnect}
             onNodeClick={(_, n) => { if (n.type === "omni") { st.select(n.id); setPanel("config"); } }}
             onPaneClick={() => { st.select(null); setPanel((p) => (p === "config" ? null : p)); }}
+            onNodeContextMenu={(e, n) => {
+              e.preventDefault();
+              if (!n.selected) st.select(n.id);
+              setMenu({ kind: "node", x: e.clientX, y: e.clientY, id: n.id });
+            }}
+            onSelectionContextMenu={(e) => { e.preventDefault(); setMenu({ kind: "selection", x: e.clientX, y: e.clientY }); }}
+            onEdgeContextMenu={(e, edge) => { e.preventDefault(); setMenu({ kind: "edge", x: e.clientX, y: e.clientY, id: edge.id }); }}
+            onPaneContextMenu={(e) => { e.preventDefault(); setMenu({ kind: "pane", x: e.clientX, y: e.clientY }); }}
+            colorMode={colorMode}
             deleteKeyCode={null}
             selectionKeyCode="Shift"
             multiSelectionKeyCode={["Meta", "Control", "Shift"]}
@@ -313,11 +480,13 @@ function EditorInner({ workflowId }: { workflowId: string }) {
         {panel && (
           <aside className="w-full max-w-[420px] shrink-0 border-l bg-card max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:shadow-2xl">
             {panel === "ai" ? <AiPanel onClose={() => setPanel(null)} /> : (
-              <ConfigPanel webhooks={meta?.webhooks ?? []} listening={listening} onListen={listen} onTestStep={(id) => runTest(id)} onClose={() => { setPanel(null); st.select(null); }} />
+              <ConfigPanel webhooks={meta?.webhooks ?? []} listening={listening} onListen={listen} onStopListening={stopListening} onTestStep={(id) => runTest(id)} onClose={() => { setPanel(null); st.select(null); }} />
             )}
           </aside>
         )}
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} entries={menuEntries()} onClose={() => setMenu(null)} />}
+      {picker && <NodePicker x={picker.x} y={picker.y} title={picker.title} excludeTriggers={picker.mode !== "here"} onPick={pickNode} onClose={() => setPicker(null)} />}
       <VersionsDialog open={dialog === "versions"} onOpenChange={(o) => !o && setDialog(null)} path={path} workflowId={workflowId} onRestored={(draft) => { st.replaceDefinition(draft); st.markSaved(); refreshMeta(); }} />
       {dialog === "settings" && <WorkflowSettingsDialog open onOpenChange={(o) => !o && setDialog(null)} />}
       <ImportJsonDialog open={dialog === "import"} onOpenChange={(o) => !o && setDialog(null)} />
