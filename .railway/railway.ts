@@ -33,7 +33,7 @@ export default defineRailway(() => {
 
   const web = service("web", {
     source: github(REPO, { rootDirectory: "." }),
-    build: "pnpm install --frozen-lockfile && pnpm build",
+    build: "pnpm install --frozen-lockfile --prod=false && pnpm build",
     start: "pnpm start:web",
     // Migrations + idempotent seed (plans, templates) before each deploy; failure stops the deploy
     preDeploy: "pnpm db:deploy && pnpm db:seed",
@@ -44,7 +44,7 @@ export default defineRailway(() => {
 
   const worker = service("worker", {
     source: github(REPO, { rootDirectory: "." }),
-    build: "pnpm install --frozen-lockfile && pnpm db:generate",
+    build: "pnpm install --frozen-lockfile --prod=false && pnpm db:generate",
     start: "pnpm start:worker",
     healthcheck: "/health",
     healthcheckTimeout: 60,
