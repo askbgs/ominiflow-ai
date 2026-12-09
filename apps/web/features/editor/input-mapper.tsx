@@ -8,7 +8,7 @@ import { NodeIcon } from "@/components/node-icon";
 import { asPorts } from "@/lib/client/ports";
 import { cn } from "@/lib/utils";
 import { DataView } from "./data-view";
-import { activeTarget, ancestorsOf, buildSchema, DRAG_MIME, nodeBase, primaryParent, token, type FieldType, type SchemaField } from "./mapping";
+import { activeTarget, ancestorsOf, buildSchema, isLegacyStub, DRAG_MIME, nodeBase, primaryParent, token, type FieldType, type SchemaField } from "./mapping";
 import { useEditor } from "./store";
 import type { FlowNode } from "./types";
 
@@ -78,7 +78,7 @@ function NodeSection({ id, name, type, items, base, isPrimary, defaultOpen, q }:
   const def = useEditor((s) => s.catalog.get(type));
   const [open, setOpen] = useState(defaultOpen);
   const [view, setView] = useState<"schema" | "json">("schema");
-  const schema = useMemo(() => (items ? buildSchema(items) : []), [items]);
+  const schema = useMemo(() => (items && !isLegacyStub(items) ? buildSchema(items) : []), [items]);
   return (
     <div className="rounded-lg border" data-testid={`mapper-node-${id}`}>
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left">
@@ -98,7 +98,8 @@ function NodeSection({ id, name, type, items, base, isPrimary, defaultOpen, q }:
                 {(["schema", "json"] as const).map((m) => <button key={m} type="button" onClick={() => setView(m)} className={cn("rounded px-1.5 py-0.5", view === m ? "bg-accent font-medium" : "text-muted-foreground")}>{m === "schema" ? "Schema" : "JSON"}</button>)}
                 <code className="ml-auto truncate text-muted-foreground" title="Expression prefix for this node">{base}</code>
               </div>
-              {view === "json" ? <DataView items={items} /> : schema.length ? schema.map((f) => <FieldRow key={f.path} f={f} base={base} depth={0} q={q} />) : <p className="px-2 text-[11px] text-muted-foreground">Items have no fields.</p>}
+              {isLegacyStub(items) && <p className="mx-1 mb-1 rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-400">This output was too large and was saved only as a preview. Re-execute the previous nodes to see its fields (large values such as base64 are now shortened instead).</p>}
+              {view === "json" ? <DataView items={items} /> : schema.length ? schema.map((f) => <FieldRow key={f.path} f={f} base={base} depth={0} q={q} />) : isLegacyStub(items) ? null : <p className="px-2 text-[11px] text-muted-foreground">Items have no fields.</p>}
             </>
           )}
         </div>

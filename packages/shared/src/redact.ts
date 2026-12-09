@@ -34,8 +34,37 @@ export function secretStrings(data: Record<string, unknown>): string[] {
 }
 
 /** Truncate large payloads stored in execution history. */
+const fmtBytes = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} chars`);
+
+function shrink(v: unknown, maxStr: number, maxArr: number, depth: number): unknown {
+  if (typeof v === "string") return v.length > maxStr ? `${v.slice(0, Math.min(120, maxStr))}… [${fmtBytes(v.length)} not stored]` : v;
+  if (Array.isArray(v)) {
+    const out = v.slice(0, maxArr).map((x) => shrink(x, maxStr, maxArr, depth + 1));
+    if (v.length > maxArr) out.push(`… ${v.length - maxArr} more items not stored`);
+    return out;
+  }
+  if (v && typeof v === "object") {
+    if (depth > 30) return "[nested too deep]";
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) out[k] = shrink(x, maxStr, maxArr, depth + 1);
+    return out;
+  }
+  return v;
+}
+
+/**
+ * Keep stored data under `maxBytes` while preserving its shape: long strings (base64, HTML…) are shortened first,
+ * then long arrays — so `image.url` etc. stay mappable in the editor. Only as a last resort is a preview stub stored.
+ */
 export function truncateForStorage(value: unknown, maxBytes = 512 * 1024): unknown {
   const s = JSON.stringify(value ?? null);
   if (s.length <= maxBytes) return value;
+  for (const [maxStr, maxArr] of [[8192, 1000], [2048, 200], [512, 50], [128, 10]] as const) {
+    const r = shrink(value, maxStr, maxArr, 0);
+    if (JSON.stringify(r ?? null).length <= maxBytes) {
+      if (r && typeof r === "object" && !Array.isArray(r)) (r as Record<string, unknown>).__truncated = true;
+      return r;
+    }
+  }
   return { __truncated: true, bytes: s.length, preview: s.slice(0, 2000) };
 }

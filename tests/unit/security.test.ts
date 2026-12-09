@@ -90,3 +90,18 @@ describe("SQL builder", () => {
     expect(buildStatement("mysql", "insert", { table: "t", columns: { a: 1, b: 2 } }).sql).toBe("INSERT INTO `t` (`a`, `b`) VALUES (?, ?)");
   });
 });
+
+describe("truncateForStorage keeps the item's shape", () => {
+  it("shortens huge strings but keeps nested fields like image.url", async () => {
+    const { truncateForStorage } = await import("@ominiflow/shared");
+    const item = { triggeredAt: "t", image: { url: "https://app/api/files/1?sig=x", mimeType: "image/png", size: 1375694, base64: "A".repeat(1_800_000) } };
+    const r = truncateForStorage(item, 256 * 1024) as any;
+    expect(r.image.url).toBe("https://app/api/files/1?sig=x");
+    expect(r.image.size).toBe(1375694);
+    expect(r.image.base64).toMatch(/not stored\]$/);
+    expect(r.__truncated).toBe(true);
+    expect(JSON.stringify(r).length).toBeLessThan(256 * 1024);
+    const small = { a: 1 };
+    expect(truncateForStorage(small, 1024)).toBe(small);
+  });
+});

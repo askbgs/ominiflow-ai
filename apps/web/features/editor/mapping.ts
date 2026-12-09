@@ -25,7 +25,11 @@ export function typeOf(v: unknown): FieldType {
 
 const sampleOf = (v: unknown): string | undefined => {
   if (v === null || v === undefined) return "null";
-  if (typeof v === "string") return v.length > 60 ? `${v.slice(0, 60)}…` : v;
+  if (typeof v === "string") {
+    const cut = /… \[([^\]]+) not stored\]$/.exec(v);
+    if (cut) return `[${cut[1]} — not stored, only available while the workflow runs]`;
+    return v.length > 60 ? `${v.slice(0, 60)}…` : v;
+  }
   if (typeof v === "number" || typeof v === "boolean") return String(v);
   if (Array.isArray(v)) return v.every((x) => typeof x !== "object") ? v.slice(0, 5).join(", ") + (v.length > 5 ? "…" : "") : `${v.length} item${v.length === 1 ? "" : "s"}`;
   return undefined;
@@ -36,7 +40,7 @@ export function buildSchema(items: unknown[], prefix = "", depth = 0): SchemaFie
   if (depth > 5) return [];
   const objs = items.filter((x) => x && typeof x === "object" && !Array.isArray(x)).slice(0, 25) as Record<string, unknown>[];
   const keys: string[] = [];
-  for (const o of objs) for (const k of Object.keys(o)) if (!keys.includes(k) && keys.length < 150) keys.push(k);
+  for (const o of objs) for (const k of Object.keys(o)) if (k !== "__truncated" && !keys.includes(k) && keys.length < 150) keys.push(k);
   return keys.map((key) => {
     const values = objs.map((o) => o[key]).filter((v) => v !== undefined);
     const v = values.find((x) => x !== null) ?? values[0];
@@ -90,3 +94,7 @@ export const setActiveTarget = (t: Target) => void (active = t);
 export const clearActiveTarget = (id: string) => void (active?.id === id && (active = null));
 export const activeTarget = () => active;
 export const DRAG_MIME = "application/x-omni-expression";
+
+/** Items stored before shape-preserving truncation: only `{__truncated, bytes, preview}` survived. */
+export const isLegacyStub = (items: unknown[]) =>
+  items.length > 0 && items.every((x) => x && typeof x === "object" && (x as any).__truncated && "preview" in (x as object) && "bytes" in (x as object));

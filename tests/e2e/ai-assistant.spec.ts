@@ -25,7 +25,8 @@ const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8C
 let server: http.Server;
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
-    req.resume();
+    let body = "";
+    req.on("data", (c) => (body += c));
     req.on("end", () => {
       res.setHeader("content-type", "application/json");
       if (req.url?.endsWith("/models")) {
@@ -33,7 +34,8 @@ test.beforeAll(async () => {
         return;
       }
       if (req.url?.endsWith("/images/generations")) {
-        res.end(JSON.stringify({ created: 1, data: [{ b64_json: PNG_B64 }] }));
+        const big = body.includes("BIG"); // ~1.8 MB of base64, like a real 1024px PNG
+        res.end(JSON.stringify({ created: 1, data: [{ b64_json: big ? Buffer.alloc(1_400_000, 7).toString("base64") : PNG_B64 }] }));
         return;
       }
       res.end(JSON.stringify({
@@ -131,4 +133,34 @@ test("image node: models load from the credential and the image is returned as a
   const bad = await page.request.get(src!.replace(/sig=.*/, "sig=forged"));
   expect(bad.status()).toBe(404);
   expect(errors).toEqual([]);
+});
+
+test("large image output (with base64) still exposes nested fields like image.url to the next node", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill("Big Tester");
+  await page.getByLabel("Work email").fill(`big-${Date.now()}@example.com`);
+  await page.getByLabel("Password").fill("big-password-123");
+  await page.getByLabel("Workspace name").fill("Big WS");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL(/dashboard/);
+  const ws = (await (await page.request.get("/api/me")).json()).currentWorkspace.id;
+  const definition = {
+    nodes: [
+      { id: "t", type: "trigger.manual", typeVersion: 1, name: "Start", position: { x: 0, y: 0 }, config: {} },
+      { id: "img", type: "ai.image", typeVersion: 1, name: "Make picture", position: { x: 300, y: 0 }, config: { provider: "openai", prompt: "BIG poster", includeBase64: true } },
+      { id: "s", type: "data.set", typeVersion: 1, name: "Send", position: { x: 600, y: 0 }, config: { fields: [] } },
+    ],
+    edges: [{ source: "t", target: "img", sourceHandle: "out-0", targetHandle: "in-0" }, { source: "img", target: "s", sourceHandle: "out-0", targetHandle: "in-0" }],
+  };
+  const { workflow } = await (await page.request.post(`/api/w/${ws}/workflows`, { headers: { origin: baseURL! }, data: { name: "Big image", definition } })).json();
+  await page.goto(`/workflows/${workflow.id}`);
+  await page.locator(".react-flow__node", { hasText: "Send" }).click();
+  const mapper = page.getByTestId("input-mapper").first();
+  await mapper.getByRole("button", { name: "Execute previous nodes" }).click();
+  const url = mapper.locator(`[data-testid="schema-field"][data-expr='$json.image.url']`);
+  await expect(url).toBeVisible({ timeout: 30_000 });
+  await expect(url).toContainText("/api/files/");
+  await expect(mapper.locator(`[data-testid="schema-field"][data-expr='$json.image.base64']`)).toContainText("not stored");
+  await expect(mapper.locator(`[data-testid="schema-field"][data-expr='$json.bytes']`)).toHaveCount(0);
 });
