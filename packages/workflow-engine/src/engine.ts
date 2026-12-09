@@ -49,6 +49,7 @@ export interface EngineServices {
   http(url: string, options: HttpRequestOptions & { signal?: AbortSignal }): Promise<HttpResponse>;
   reportAiUsage?(nodeId: string, usage: AiUsage): void;
   saveFile?(nodeId: string, data: Uint8Array, options: { name: string; mimeType: string }): Promise<StoredFileRef>;
+  readFile?(idOrUrl: string): Promise<{ id: string; name: string; mimeType: string; size: number; data: Uint8Array }>;
   staticData?: Record<string, unknown>;
 }
 
@@ -274,6 +275,10 @@ export async function runWorkflow(opts: RunOptions): Promise<RunResult> {
           saveFile: async (data, o) => {
             if (!services.saveFile) throw new NodeOperationError("File storage is not available in this environment");
             return services.saveFile(node.id, data, o);
+          },
+          readFile: async (idOrUrl) => {
+            if (!services.readFile) throw new NodeOperationError("File storage is not available in this environment");
+            return services.readFile(idOrUrl);
           },
           staticData: services.staticData ?? {},
           trigger: opts.triggerPayload ?? null,

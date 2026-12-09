@@ -35,3 +35,14 @@ export async function saveFile(input: { workspaceId: string; executionId?: strin
   });
   return { ...f, url: fileUrl(f.id) };
 }
+
+/** Read a stored file of this workspace (by id, or by its signed /api/files URL). */
+export async function readFile(workspaceId: string, idOrUrl: string) {
+  let id = idOrUrl.trim();
+  const m = /\/api\/files\/([0-9a-f-]{36})(?:\?sig=([\w-]+))?/i.exec(id);
+  if (m) id = m[1];
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new AppError("Not a stored file id or file URL", 400);
+  const f = await prisma.storedFile.findFirst({ where: { id, workspaceId } });
+  if (!f) throw new AppError("File not found in this workspace (files are deleted together with their execution)", 404);
+  return { id: f.id, name: f.name, mimeType: f.mimeType, size: f.size, data: new Uint8Array(f.data) };
+}

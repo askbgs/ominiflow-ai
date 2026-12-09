@@ -83,12 +83,14 @@ export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; 
 const CATEGORY_ORDER = ["trigger", "ai", "apps", "logic", "data", "api", "database", "utility"];
 
 /** Rank: exact name > name prefix > word prefix > name contains > type/description contains. */
-export function matchScore(n: Pick<CatalogNode, "name" | "description" | "type">, q: string): number {
+export function matchScore(n: Pick<CatalogNode, "name" | "description" | "type"> & { keywords?: string[] }, q: string): number {
   const name = n.name.toLowerCase();
   if (name === q) return 100;
   if (name.startsWith(q)) return 80;
   if (name.split(/[\s/&-]+/).some((w) => w.startsWith(q))) return 60;
   if (name.includes(q)) return 40;
+  if (n.keywords?.some((k) => k === q)) return 70;
+  if (n.keywords?.some((k) => k.startsWith(q) || k.includes(q))) return 30;
   if (n.type.toLowerCase().includes(q)) return 20;
   if (n.description.toLowerCase().includes(q)) return 10;
   return 0;

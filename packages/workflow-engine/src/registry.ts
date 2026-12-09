@@ -73,6 +73,7 @@ export class NodeRegistry {
       credentialTypes: d.credentialTypes ?? [],
       requiresFeature: d.requiresFeature ?? null,
       docs: d.docs ?? null,
+      keywords: d.keywords ?? [],
     }));
   }
 

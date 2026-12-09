@@ -1,5 +1,5 @@
 import { prisma, type ExecutionStatus } from "@ominiflow/database";
-import { assertAiQuota, loadCredentialData, recordUsage, saveFile } from "@ominiflow/core";
+import { assertAiQuota, loadCredentialData, readFile, recordUsage, saveFile } from "@ominiflow/core";
 import { getRegistry } from "@ominiflow/nodes";
 import { channels, enqueueResume, isCancelRequested, publish, redis, type ExecutionJob } from "@ominiflow/queue";
 import { createLogger, redact, safeFetch, secretStrings, truncateForStorage } from "@ominiflow/shared";
@@ -126,6 +126,7 @@ export async function processExecution(job: ExecutionJob): Promise<void> {
           recordUsage(exe.workspaceId, "AI_TOKENS", u.inputTokens + u.outputTokens, exe.id, { nodeId, provider: u.provider, model: u.model }).catch(() => undefined);
         },
         staticData,
+        readFile: (idOrUrl) => readFile(exe.workspaceId, idOrUrl),
         saveFile: async (nodeId, data, o) => {
           const f = await saveFile({ workspaceId: exe.workspaceId, executionId: exe.id, name: o.name, mimeType: o.mimeType, data });
           return { id: f.id, url: f.url, name: f.name, mimeType: f.mimeType, size: f.size };

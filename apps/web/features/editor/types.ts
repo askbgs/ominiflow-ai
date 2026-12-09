@@ -29,6 +29,7 @@ export interface CatalogNode {
   inputs: { name: string; label?: string }[];
   outputs: { name: string; label?: string }[];
   hasDynamicOutputs: boolean;
+  keywords?: string[];
   fields: ParamField[];
   credentialTypes: string[];
   requiresFeature: string | null;

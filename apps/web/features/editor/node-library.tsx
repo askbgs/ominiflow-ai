@@ -14,6 +14,7 @@ const CATEGORIES: { key: string; label: string }[] = [
   { key: "apps", label: "Apps (Google)" },
   { key: "logic", label: "Flow & logic" },
   { key: "data", label: "Data transformation" },
+  { key: "files", label: "Files & conversion" },
   { key: "api", label: "HTTP & APIs" },
   { key: "database", label: "Databases" },
   { key: "utility", label: "Utility" },

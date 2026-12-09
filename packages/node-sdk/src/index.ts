@@ -15,6 +15,7 @@ export type NodeCategory =
   | "database"
   | "ai"
   | "apps"
+  | "files"
   | "utility";
 
 export interface PortDefinition {
@@ -128,6 +129,8 @@ export interface ExecutionContext {
    * Prefer this over putting large base64 strings in item JSON.
    */
   saveFile(data: Uint8Array, options: { name: string; mimeType: string }): Promise<StoredFileRef>;
+  /** Read a file stored by this workspace (id or signed file URL). */
+  readFile(idOrUrl: string): Promise<{ id: string; name: string; mimeType: string; size: number; data: Uint8Array }>;
   /** Record AI token usage for billing/quotas. */
   reportAiUsage(usage: AiUsage): void;
   /** Mutable per-workflow persistent state (e.g. polling cursors). */
@@ -190,6 +193,8 @@ export interface WorkflowNodeDefinition {
   /** Node waits for all connected inputs before running (Merge). */
   waitForAllInputs?: boolean;
   docs?: string;
+  /** Extra search terms for the node picker (e.g. "url to base64"). */
+  keywords?: string[];
   validate?(config: Record<string, unknown>): ValidationResult;
   execute(ctx: ExecutionContext): Promise<NodeOutput>;
   /**
